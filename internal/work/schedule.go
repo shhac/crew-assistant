@@ -53,6 +53,15 @@ func (j *jobs) cancelTask(taskID string) {
 	}
 }
 
+// cancelClaim stops the step running under a claim, if it still is.
+func (j *jobs) cancelClaim(token string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if r, ok := j.running[token]; ok {
+		r.cancel()
+	}
+}
+
 // pass is one look at the work: the owner's answers and the PM are dealt
 // with here, in order, and every step that can start now is claimed and
 // started, each in a goroutine of its own. It returns what it started, so a
@@ -117,6 +126,9 @@ func (lp *Loop) passWhile(stop lifecycle.Stop, waited bool) (bool, []<-chan any,
 		if err := lp.Core.NoticeHeldClaims(ctx, lp.now()); err != nil {
 			return false, nil, err
 		}
+	}
+	if err := lp.watchQuietTurns(ctx, snap); err != nil {
+		return false, nil, err
 	}
 	chats, err := lp.answerPMChats(ctx, snap, waited)
 	if err != nil || len(chats) > 0 || snap.Paused {
