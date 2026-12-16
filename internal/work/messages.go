@@ -128,6 +128,9 @@ func messageNote(m core.TeamMessage) string {
 	if m.ForPR {
 		return fmt.Sprintf("\n\n%s, the implementer, handed you this about the change's open pull request on GitHub:\n\n%s\n\nYour summary is posted on the pull request as your reply, signed with your name: write it for the people reviewing the pull request, as well as giving your verdict.", m.From, m.Text)
 	}
+	if m.From != core.FromOwner && m.From != core.FromAssistant {
+		return fmt.Sprintf("\n\n%s, on your team, asked you for this check directly, saying:\n\n%s\n\nAnswer what they asked in your summary, as well as giving your verdict.", m.From, m.Text)
+	}
 	who := "The owner"
 	if m.From == core.FromAssistant {
 		who = "The owner's assistant"

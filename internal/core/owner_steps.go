@@ -27,9 +27,11 @@ type Unreachable struct {
 	TextVersion   int    `json:"text_version,omitempty"`
 	AssetCreation *bool  `json:"asset_creation,omitempty"`
 	Routed        string `json:"routed,omitempty"`
-	Criterion     string `json:"criterion"`
-	Why           string `json:"why"`
-	Revision      int    `json:"revision"`
+	// Asked is the message asking a teammate who can reach it to check it.
+	Asked     string `json:"asked,omitempty"`
+	Criterion string `json:"criterion"`
+	Why       string `json:"why"`
+	Revision  int    `json:"revision"`
 }
 
 // NeedsAssetReply includes confirmed assets left pending by a partial spec,
@@ -55,6 +57,49 @@ func (t Task) Pending(n int) []Unreachable {
 		}
 	}
 	return out
+}
+
+// AwaitingTeammate reports a teammate still checking what the implementer
+// couldn't reach.
+func (t Task) AwaitingTeammate() bool {
+	return slices.ContainsFunc(t.Unreachable, func(u Unreachable) bool {
+		m := t.Message(u.Asked)
+		return m != nil && m.Open()
+	})
+}
+
+// AskTeammate has the implementer ask a teammate who can reach more to check
+// the requirements it couldn't on the latest draft, in one message, and holds
+// the task's decision until the answer is in.
+func (s *Service) AskTeammate(ctx context.Context, expected Task, from, to string, criteria []string, question string) (TeamMessage, error) {
+	var out TeamMessage
+	_, err := s.editTaskRecord(ctx, "", expected.ID, func(t *Task, v *Snapshot) error {
+		if t.Status != TaskDeciding || len(t.Revisions) != len(expected.Revisions) || t.TextVersion != expected.TextVersion {
+			return ErrConflict
+		}
+		role, err := addressee(t.Roles, to)
+		if err != nil {
+			return err
+		}
+		now := s.now().UTC()
+		out = TeamMessage{ID: uid(), To: role.Name, Kind: role.Working(), From: from, Text: question, Status: MessageWaiting, At: now}
+		asked := false
+		for i := range t.Unreachable {
+			if u := &t.Unreachable[i]; u.Asked == "" && slices.Contains(criteria, u.Criterion) {
+				u.Asked, asked = out.ID, true
+			}
+		}
+		if !asked {
+			return ErrConflict
+		}
+		t.Messages = append(t.Messages, out)
+		t.Status, t.Detail = TaskReviewing, fmt.Sprintf("%s is checking what %s couldn't reach", role.Name, from)
+		t.UpdatedAt = now
+		recordTask(v, now, t, "task.message", fmt.Sprintf("%s asked %s to check what it couldn't reach on %s: %s", from, role.Name, t.Objective, text.Clip(strings.Join(criteria, "; "), 200)))
+		derive(v, t)
+		return nil
+	})
+	return out, err
 }
 
 // SettleUnreachable takes criterion off what is still to be judged, within

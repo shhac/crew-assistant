@@ -41,6 +41,9 @@ func (lp *Loop) review(ctx context.Context, p core.Project, t core.Task) error {
 			return nil
 		}
 	}
+	if t.AwaitingTeammate() {
+		return nil
+	}
 	return lp.setStatus(ctx, t.ID, core.TaskDeciding, "Checks are in")
 }
 
@@ -383,10 +386,10 @@ func (lp *Loop) decide(ctx context.Context, p core.Project, t core.Task) error {
 	})
 	switch {
 	// A requirement the implementer can't meet from its sandbox is judged
-	// first, wherever the checks send the draft: never landed without the
-	// owner taking it on, nor sent back for a round it can't win.
+	// first, wherever the checks send the draft: never landed unchecked, nor
+	// sent back for a round it can't win.
 	case len(now.Pending(r.N)) > 0:
-		return lp.proposeOwnerStep(ctx, p, now, now.Pending(r.N)[0])
+		return lp.judgeUnreached(ctx, p, now, r.N)
 	case now.NeedsAssetIntegration():
 		return lp.setStatus(ctx, now.ID, core.TaskWriting, "Integrate delivered assets and provenance in a new draft")
 	// A draft written for an older brief that passes against the current one

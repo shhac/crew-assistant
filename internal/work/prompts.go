@@ -197,7 +197,7 @@ func writerPrompt(p core.Project, t core.Task, caughtUp string, fresh bool) stri
 		b.WriteString(scopedCheckGuide(playbook))
 		b.WriteString("\nUse run_check for the project's check before handing over; repeat while it says still running. The project's check, including tests that start local servers, is within reach through run_check and is never an owner step.")
 	}
-	b.WriteString("\nIf a requirement needs something outside your sandbox, such as the owner's machine, their browser or the network, do everything else it asks, then end your reply with a ```owner-step block holding a JSON list: [{\"requirement\": \"the requirement, quoted\", \"why\": \"why you can't meet it from here\"}]. It goes to the owner to check after the change lands, instead of another round.\n")
+	b.WriteString("\nIf a requirement needs something outside your sandbox, such as the owner's machine, their browser or the network, do everything else it asks, then end your reply with a ```owner-step block holding a JSON list: [{\"requirement\": \"the requirement, quoted\", \"why\": \"why you can't meet it from here\"}]. A teammate who can reach it checks it first; what no one on the team can reach goes to the owner to check after the change lands, instead of another round.\n")
 	account := "."
 	if !merging {
 		account = accountFor(t, revising)

@@ -504,6 +504,89 @@ type ownerStepJudgement struct {
 	Reason        string `json:"reason"`
 }
 
+// cannotCheck is how a teammate says it couldn't reach a requirement either.
+const cannotCheck = "CANNOT CHECK"
+
+// judgeUnreached takes what the implementer couldn't check from its sandbox
+// to a teammate who can reach more before anyone else: QA, which uses the
+// running app. Its check answers for them, and only what it can't check
+// either goes on to the PM and the owner.
+func (lp *Loop) judgeUnreached(ctx context.Context, p core.Project, t core.Task, n int) error {
+	pending := t.Pending(n)
+	writer := core.SeatWords(t.Roles, core.RoleImplementer)
+	if seat := t.Revisions[len(t.Revisions)-1].Seat; seat != "" {
+		writer = seat
+	}
+	if qa, ok := teammateWhoReaches(t, writer); ok {
+		var ask []core.Unreachable
+		for _, u := range pending {
+			if u.Asked == "" && (u.AssetCreation == nil || !*u.AssetCreation) {
+				ask = append(ask, u)
+			}
+		}
+		if len(ask) > 0 {
+			_, err := lp.Core.AskTeammate(ctx, t, writer, qa.Name, criteriaOf(ask), teammateQuestion(ask))
+			if errors.Is(err, core.ErrConflict) {
+				return nil
+			}
+			return err
+		}
+	}
+	first := pending[0]
+	m := t.Message(first.Asked)
+	if m == nil {
+		return lp.proposeOwnerStep(ctx, p, t, first)
+	}
+	if m.Open() {
+		return lp.setStatus(ctx, t.ID, core.TaskReviewing, t.Detail)
+	}
+	if m.Status != core.MessageAnswered || strings.Contains(strings.ToUpper(m.Reply), cannotCheck) {
+		first.Why = strings.TrimSpace(first.Why + "\n\n" + m.To + ", asked to check it, couldn't either: " + orDash(text.Clip(m.Reply, 400)))
+		return lp.proposeOwnerStep(ctx, p, t, first)
+	}
+	_, err := lp.updateOpen(ctx, t.ID, func(t *core.Task, _ *core.Project) (string, error) {
+		var settled []string
+		for _, u := range slices.Clone(t.Unreachable) {
+			if u.Asked == m.ID {
+				settled = append(settled, u.Criterion)
+				t.SettleUnreachable(u.Criterion)
+			}
+		}
+		t.Status, t.Detail = core.TaskDeciding, m.To+" checked what "+writer+" couldn't reach"
+		return fmt.Sprintf("%s checked what %s couldn't reach (%s): %s", m.To, writer, strings.Join(settled, "; "), text.Clip(m.Reply, 300)), nil
+	})
+	return err
+}
+
+// teammateWhoReaches is the QA seat on the task's team, other than the one
+// asking: it uses the running app, which a writer's sandbox can't.
+func teammateWhoReaches(t core.Task, asking string) (core.Role, bool) {
+	for _, r := range t.RolesOf(core.RoleQA) {
+		if r.Name != asking {
+			return r, true
+		}
+	}
+	return core.Role{}, false
+}
+
+func criteriaOf(reports []core.Unreachable) []string {
+	var out []string
+	for _, u := range reports {
+		out = append(out, u.Criterion)
+	}
+	return out
+}
+
+func teammateQuestion(reports []core.Unreachable) string {
+	var b strings.Builder
+	b.WriteString("I couldn't check these requirements from my sandbox. You can reach more than I can, so please check each one against this draft and say in your summary what you saw for each:\n")
+	for _, u := range reports {
+		fmt.Fprintf(&b, "- %s (why I couldn't: %s)\n", text.Clip(u.Criterion, 500), orDash(text.Clip(u.Why, 300)))
+	}
+	b.WriteString("\nIf one isn't met, ask for changes as you would for any finding. If you can't check one either, write " + cannotCheck + " and which one in your summary, and it goes to the owner.")
+	return b.String()
+}
+
 // proposeOwnerStep brings the owner a requirement the implementer says it
 // can't meet from its sandbox, proposing it becomes a step the owner checks
 // after the change lands, rather than another round the implementer can't

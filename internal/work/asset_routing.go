@@ -289,6 +289,16 @@ func bindWriterReports(p core.Project, t core.Task, reports []core.Unreachable) 
 				break
 			}
 		}
+		// A classification that quotes a reviewer's finding without its id
+		// answers that finding; it is not a new obstacle for the owner.
+		if u.ID == "" && u.AssetCreation != nil {
+			for _, old := range t.Unreachable {
+				if old.Source == "review" && old.AssetCreation == nil && old.Criterion == u.Criterion {
+					u.ID, u.Source, u.Finding, u.Bound = old.ID, old.Source, old.Finding, old.Bound
+					break
+				}
+			}
+		}
 	}
 	return reports
 }
