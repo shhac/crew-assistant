@@ -29,7 +29,9 @@ jobs:
   release:
     needs: verify
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    uses: shhac/homebrew-tap/.github/workflows/go-release.yml@main
+    # Pinned: this job publishes with write access, so the workflow it runs
+    # changes only when this line does.
+    uses: shhac/homebrew-tap/.github/workflows/go-release.yml@b371f8d47ecee3ec1910db73b1a05512b553d677
     permissions:
       contents: write
     secrets: inherit

@@ -19,6 +19,36 @@ jobs:
       - run: CGO_ENABLED=0 go build ./cmd/crew-assistant
       - name: Verify Windows release target compiles
         run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/crew-assistant.exe" ./cmd/crew-assistant
+  lint:
+    # A tag carries no push diff to find new issues in; its commit was linted on main.
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16
+          # Existing findings are burned down separately; nothing new is admitted.
+          only-new-issues: true
+  macos:
+    # The sandbox and workspace code is macOS-specific, and the project check
+    # refuses test skips it does not expect there.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: internal/dashboard/ui/package-lock.json
+      - run: npm ci --prefix internal/dashboard/ui
+      - run: make check
   dashboard:
     runs-on: ubuntu-latest
     steps:
