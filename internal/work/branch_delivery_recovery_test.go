@@ -108,8 +108,9 @@ func interruptedBranch(t *testing.T, numbered bool, objective string) (*Loop, co
 			t.Fatal(err)
 		}
 	}
-	task, err = a.Core.UpdateTask(ctx, task.ID, func(task *core.Task, _ *core.Project) (string, error) {
+	task, err = a.Core.UpdateTask(ctx, task.ID, func(task *core.Task, p *core.Project) (string, error) {
 		task.Status, task.DecisionID, task.Approved = core.TaskLanding, "", 1
+		judgedAgain(task, p)
 		return "", nil
 	})
 	if err != nil {

@@ -29,10 +29,18 @@ func claimed(t *testing.T, s *Service) []string {
 // status, with a draft when it is past writing.
 func finish(t *testing.T, s *Service, id, status string) {
 	t.Helper()
-	if _, err := s.UpdateTask(testContext, id, func(t *Task, _ *Project) (string, error) {
+	if _, err := s.UpdateTask(testContext, id, func(t *Task, p *Project) (string, error) {
 		t.Claims, t.Status = nil, status
 		if status != TaskWriting && len(t.Revisions) == 0 {
 			t.Revisions = []Revision{{N: 1}}
+		}
+		if status == TaskLanding {
+			// Only a draft its checkers judged against the current requirements lands.
+			for _, r := range t.Checkers() {
+				if !t.Judged(r.Name, t.Revisions[len(t.Revisions)-1].N, p.Brief.Version) {
+					t.Verdicts = append(t.Verdicts, Verdict{Revision: t.Revisions[len(t.Revisions)-1].N, Role: r.Name, BriefVersion: p.Brief.Version, TextVersion: t.TextVersion, Outcome: VerdictPass})
+				}
+			}
 		}
 		return "", nil
 	}); err != nil {

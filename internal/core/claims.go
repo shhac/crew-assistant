@@ -239,6 +239,12 @@ func (s *Service) Schedule(ctx context.Context, admit Admit, deferred ...string)
 				continue
 			}
 			retireStaleDelivery(v, t, now)
+			if RetireStaleLanding(t, briefVersion(v, *t)) {
+				for j := range t.Claims {
+					t.Claims[j].Revoked = true
+				}
+				recordTask(v, now, t, "task.reviewing", t.Objective+": "+t.Detail)
+			}
 			if t.Acceptance == nil || t.Finished() || t.AcceptanceStands(briefVersion(v, *t)) {
 				continue
 			}

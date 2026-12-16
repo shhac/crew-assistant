@@ -43,3 +43,26 @@ func TestOrdinaryAdoptionIgnoresEmptyIntegrationFence(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestAnApprovedDraftByHandCountsAgainstEditedRequirements(t *testing.T) {
+	s, _ := fixture(t)
+	p := newProject(t, s)
+	task, _ := s.QueueTask(testContext, p.ID, TaskInput{Objective: "Add Feature", Criteria: []string{"Works"}})
+	s.UpdateTask(testContext, task.ID, func(t *Task, _ *Project) (string, error) {
+		t.Status, t.Revisions, t.TextVersion = TaskReviewing, []Revision{{N: 1, Ref: "first"}}, 2
+		t.Roles = []Role{{Name: "Writer", Kinds: []string{RoleImplementer}}, {Name: "Reviewer", Kinds: []string{RoleReviewer}}}
+		return "", nil
+	})
+	got, err := s.AdoptDraft(testContext, task.ID, Revision{Ref: "second"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Verdicts) != 1 {
+		t.Fatalf("the reviewer's pass was not recorded: %+v", got.Verdicts)
+	}
+	for _, v := range got.Verdicts {
+		if !got.Counts(v, p.Brief.Version) {
+			t.Fatalf("the owner's approval was recorded against requirements the task no longer has: %+v", v)
+		}
+	}
+}

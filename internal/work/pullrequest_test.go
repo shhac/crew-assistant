@@ -37,6 +37,12 @@ func TestPRMergeIntentSurvivesAssetReactivationAndRestart(t *testing.T) {
 			if err != nil || task.NeedsAssetIntegration() {
 				t.Fatal("production did not suspend", task, err)
 			}
+			if task, err = s.a.Core.UpdateTask(s.ctx, task.ID, func(task *core.Task, p *core.Project) (string, error) {
+				judgedAgain(task, p)
+				return "", nil
+			}); err != nil {
+				t.Fatal(err)
+			}
 			held, err := s.a.beginDelivering(s.ctx, task.ID, task.Revisions[0], "")
 			if err != nil || len(held) > 0 {
 				t.Fatal(held, err)

@@ -130,6 +130,10 @@ func (lp *Loop) beginDelivering(ctx context.Context, taskID string, r core.Revis
 		if t.Status != core.TaskLanding || len(t.Revisions) == 0 || t.Revisions[len(t.Revisions)-1].Ref != r.Ref || t.Revisions[len(t.Revisions)-1].N != r.N {
 			return "", core.ErrStale
 		}
+		if core.RetireStaleLanding(t, p.Brief.Version) {
+			held = []string{t.Detail}
+			return t.Detail, nil
+		}
 		if t.Acceptance != nil && (!t.AcceptanceStands(p.Brief.Version) || !t.AcceptedMergeReady(p.Brief.Version)) {
 			t.Status, t.Detail = core.TaskReviewing, "Checking again before landing"
 			held = []string{t.Detail}

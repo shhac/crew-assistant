@@ -113,6 +113,31 @@ func retireStaleDelivery(v *Snapshot, t *Task, now time.Time) bool {
 	return true
 }
 
+// RetireStaleLanding sends a draft waiting to land back to its checkers when
+// the brief or the task's requirements changed after they judged it, and
+// withdraws any approval given against the older ones: approving a draft is
+// approving it against what it was asked to be. It reports whether it did.
+// An accepted draft has its own, stricter standing; see AcceptanceStands.
+func RetireStaleLanding(t *Task, brief int) bool {
+	if t.Status != TaskLanding || t.Acceptance != nil || t.Delivering != nil || t.PRMergePending() {
+		return false
+	}
+	// Assets still to take in go back to the writer, whose next draft is
+	// checked against the current requirements anyway.
+	if t.NeedsAssetIntegration() || t.NeedsLandingAssetReply() {
+		return false
+	}
+	if _, due := t.nextChecker(brief); !due {
+		return false
+	}
+	t.Approved, t.LandDecision, t.FullCheck = 0, nil, nil
+	if t.Proposal != nil {
+		t.Proposal.MergeApproved = 0
+	}
+	t.Status, t.Detail = TaskReviewing, "Checking again after the brief or requirements changed"
+	return true
+}
+
 // ApplyDeliveryApproval checks the answer's versions atomically with approval.
 func (s *Service) ApplyDeliveryApproval(ctx context.Context, taskID, decisionID string, apply func(*Task) string) error {
 	_, err := s.updateTask(ctx, taskID, func(v *Snapshot, t *Task, _ *Project) (string, error) {
