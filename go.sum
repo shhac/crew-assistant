@@ -32,12 +32,12 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qq
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
 github.com/shhac/lib-agent-cli v0.28.1 h1:AlGnGBH8AqnSgYgT+5p2chaoy1fkbVrolkCSk3jX90g=
 github.com/shhac/lib-agent-cli v0.28.1/go.mod h1:+f4RsI2kX5rkh/BQW2Sr5KFXeZud/vL9RmwsUjeH7Fc=
-github.com/shhac/lib-agent-harness v0.31.0 h1:EACd20HayWpETFRxO7t2FRUfzAGND4IClRZ5EgwXDjI=
-github.com/shhac/lib-agent-harness v0.31.0/go.mod h1:M5i63Tc8wvQfEcxmaYUrgaDqFq0aV5nSAdvIkDiM9OU=
+github.com/shhac/lib-agent-harness v0.33.2 h1:p1f49PU6igyYQQdUTAIICk9D9Wg7ujaXvgVhqVxJdZ0=
+github.com/shhac/lib-agent-harness v0.33.2/go.mod h1:M5i63Tc8wvQfEcxmaYUrgaDqFq0aV5nSAdvIkDiM9OU=
 github.com/shhac/lib-agent-keyring v0.2.0 h1:GHiApF03bDg8YMYEGI8uAFfLllqW0eA90sWppgMVoJc=
 github.com/shhac/lib-agent-keyring v0.2.0/go.mod h1:Q2f8HpDLb1tJkTgfWvqWHIdqRsCN5OcHmcgY3Upyh4A=
-github.com/shhac/lib-agent-mcp v0.23.2 h1:jHgZFEZH2RLZpxMdeFe2tUmv6B7XUFQZdP6+DaYYh9I=
-github.com/shhac/lib-agent-mcp v0.23.2/go.mod h1:XShbumGMp4FPDZM2Utn/O5PgxdFt7aNUvHVKfw1+pA0=
+github.com/shhac/lib-agent-mcp v0.24.0 h1:SBTldY9sM+wA6eW48zX0Z0QYQUdarNjWzknxav+I/AU=
+github.com/shhac/lib-agent-mcp v0.24.0/go.mod h1:K8zwo67qSuJKW1+qVIyMIQigCZqzpTJ2/SzVKFw+DZw=
 github.com/shhac/lib-agent-output v0.12.0 h1:Xlfvjew68PGwc3oMPp58AHfiSsHaaY/gULe11Cc0Ft8=
 github.com/shhac/lib-agent-output v0.12.0/go.mod h1:YyO2KSKAZxRrCJGanfB6qAyV0DvG+GSsZNShQoLslT0=
 github.com/slack-go/slack v0.33.0 h1:9pEEf1KbdlydQKuro3pyUcq6mVR6Ozwy1dOOn/GgK2I=
