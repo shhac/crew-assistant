@@ -161,20 +161,27 @@ func emptyState() Snapshot {
 	return Snapshot{Projects: []Project{}, Repositories: []Repository{}, Teams: []Team{}, Tasks: []Task{}, Decisions: []Decision{}, Messages: []Message{}, Memories: []Memory{}, Activity: []Activity{}, Integrations: []Integration{}, Members: []Member{}, Events: map[string]bool{}, ModelCalls: map[string]int{}}
 }
 func readState(ctx context.Context, conn *sql.Conn) (Snapshot, error) {
+	v, _, err := readStored(ctx, conn)
+	return v, err
+}
+
+// readStored is the state with the payload it was read from, so an update
+// can tell whether it changed anything.
+func readStored(ctx context.Context, conn *sql.Conn) (Snapshot, string, error) {
 	var data string
 	err := conn.QueryRowContext(ctx, "SELECT payload FROM state WHERE id=1").Scan(&data)
 	if err == sql.ErrNoRows {
-		return emptyState(), nil
+		return emptyState(), "", nil
 	}
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, "", err
 	}
 	d := diskState{Snapshot: emptyState()}
 	if err = json.Unmarshal([]byte(data), &d); err != nil {
-		return Snapshot{}, fmt.Errorf("decode durable state: %w", err)
+		return Snapshot{}, "", fmt.Errorf("decode durable state: %w", err)
 	}
 	if d.Schema != stateSchema {
-		return Snapshot{}, fmt.Errorf("%w: found schema %d, this build reads %d", ErrStateSchema, d.Schema, stateSchema)
+		return Snapshot{}, "", fmt.Errorf("%w: found schema %d, this build reads %d", ErrStateSchema, d.Schema, stateSchema)
 	}
 	d.Snapshot.ChatCheckpoint = d.ChatCheckpoint
 	d.Snapshot.ChatSession = d.ChatSession
@@ -198,7 +205,7 @@ func readState(ctx context.Context, conn *sql.Conn) (Snapshot, error) {
 	resolvePlaybooks(&d.Snapshot)
 	deriveStages(&d.Snapshot)
 	headLegacyLearnings(&d.Snapshot)
-	return d.Snapshot, nil
+	return d.Snapshot, data, nil
 }
 func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {
 	conn, err := s.db.Conn(ctx)
@@ -234,7 +241,7 @@ func (s *Store) updateTransaction(ctx context.Context, fn func(*Snapshot, *sql.C
 		return err
 	}
 	defer conn.ExecContext(context.Background(), "ROLLBACK")
-	state, err := readState(ctx, conn)
+	state, payload, err := readStored(ctx, conn)
 	if err != nil {
 		return err
 	}
@@ -277,8 +284,13 @@ func (s *Store) updateTransaction(ctx context.Context, fn func(*Snapshot, *sql.C
 	if err != nil {
 		return err
 	}
-	if _, err = conn.ExecContext(ctx, "INSERT INTO state(id,payload) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,version=version+1", string(data)); err != nil {
-		return err
+	// The loop looks at the work every few seconds and mostly changes
+	// nothing; the whole state is not written again to say so. Whatever else
+	// the change kept in this transaction is still committed.
+	if string(data) != payload {
+		if _, err = conn.ExecContext(ctx, "INSERT INTO state(id,payload) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,version=version+1", string(data)); err != nil {
+			return err
+		}
 	}
 	_, err = conn.ExecContext(ctx, "COMMIT")
 	committed = err == nil && inserted
