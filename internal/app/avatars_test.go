@@ -58,8 +58,12 @@ func TestCodexDrawsAMemberInTheBackground(t *testing.T) {
 	if got.Avatar.Image == "" || got.Drawing || got.DrawError != "" {
 		t.Fatalf("a new member should be drawn: %+v", got)
 	}
-	if !strings.Contains(painter.seen[0], "Ada, the implementer") || !strings.Contains(painter.seen[0], "Design their look yourself") {
+	designed := avatars.ChooseLook(m.ID, nil)
+	if !strings.Contains(painter.seen[0], "Ada, the implementer") || !strings.HasSuffix(painter.seen[0], "Their look: "+designed) || strings.Contains(painter.seen[0], "Small commits") {
 		t.Fatalf("character %q", painter.seen[0])
+	}
+	if got.Avatar.Look != designed {
+		t.Fatalf("a look designed for a member should be kept for them to edit: %q", got.Avatar.Look)
 	}
 	if _, ok := a.Avatars().Path(got.Avatar.Image, "small"); !ok {
 		t.Fatal("the picture was not stored")
@@ -92,8 +96,11 @@ func TestAMembersDescriptionIsDrawnWithTheirLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.drawings.Wait()
-	ofRune, ofAda := "Rune, "+roleWords([]string{core.RoleReviewer}), "Ada, "+roleWords([]string{core.RoleImplementer})
-	if want := ofRune + " on a small software team. How they work: Read twice. Design their look yourself to suit them."; painter.seen[0] != want {
+	ofRune, ofAda := "Rune, "+roleWords([]string{core.RoleReviewer})+".", "Ada, "+roleWords([]string{core.RoleImplementer})+"."
+	style := config.DefaultAvatarStyle()
+	onReview := " " + avatars.Backdrop([]string{style.RoleColors[core.RoleReviewer], style.ModelColors["codex"]})
+	onWriting := " " + avatars.Backdrop([]string{style.RoleColors[core.RoleImplementer], style.ModelColors["claude"]})
+	if want := ofRune + onReview + " Their look: " + avatars.ChooseLook(plain.ID, nil); painter.seen[0] != want {
 		t.Fatalf("an empty description changed the prompt:\n got %q\nwant %q", painter.seen[0], want)
 	}
 	described, err := a.CreateMember(ctx, core.MemberInput{Name: "Ada", Kinds: []string{core.RoleImplementer}, Engine: "claude", Description: "A tall woman in her sixties with silver hair."})
@@ -101,6 +108,8 @@ func TestAMembersDescriptionIsDrawnWithTheirLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.drawings.Wait()
+	snap, _ := a.Snapshot(ctx)
+	runesLook := snap.Members[0].Avatar.Look
 	if err := a.DrawMember(ctx, described.ID, "Violet bob, round glasses"); err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +119,9 @@ func TestAMembersDescriptionIsDrawnWithTheirLook(t *testing.T) {
 	}
 	a.drawings.Wait()
 	for i, want := range []string{
-		ofAda + " on a small software team. Who they are: A tall woman in her sixties with silver hair. Design their look yourself to suit them.",
-		ofAda + " on a small software team. Who they are: A tall woman in her sixties with silver hair. Their look: Violet bob, round glasses",
-		ofRune + " on a small software team. How they work: Read twice. Their look: Green cap",
+		ofAda + " Who they are: A tall woman in her sixties with silver hair." + onWriting + " Their look: " + avatars.ChooseLook(described.ID, []string{runesLook}),
+		ofAda + " Who they are: A tall woman in her sixties with silver hair." + onWriting + " Their look: Violet bob, round glasses",
+		ofRune + onReview + " Their look: Green cap",
 	} {
 		if painter.seen[i+1] != want {
 			t.Fatalf("drawing %d:\n got %q\nwant %q", i+1, painter.seen[i+1], want)

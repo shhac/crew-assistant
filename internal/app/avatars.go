@@ -152,7 +152,8 @@ func (a *App) setDrawing(key string, d drawing) {
 }
 
 // DrawMember draws a team member's face, from look if given, or else from
-// how it was last described; with neither, Codex designs one to suit them.
+// how it was last described; with neither, from a look designed for them,
+// unlike their teammates', which is kept as theirs to edit.
 func (a *App) DrawMember(ctx context.Context, id, look string) error {
 	snap, err := a.Core.Snapshot(ctx)
 	if err != nil {
@@ -166,17 +167,23 @@ func (a *App) DrawMember(ctx context.Context, id, look string) error {
 	if err != nil {
 		return err
 	}
-	character := m.Name + ", " + roleWords(m.Kinds) + " on a small software team."
+	if look == "" {
+		look = avatars.ChooseLook(m.ID, a.looksBut(snap, m.ID))
+	}
+	// How a member works is left out: it says nothing of a face, and reads
+	// as a cue for the stock picture of someone in software.
+	character := m.Name + ", " + roleWords(m.Kinds) + "."
 	if m.Personality != "" {
 		character += " Personality: " + text.Clip(m.Personality, 200)
-	}
-	if m.Instructions != "" {
-		character += " How they work: " + text.Clip(m.Instructions, 200)
 	}
 	if m.Description != "" {
 		character += " Who they are: " + text.Clip(m.Description, core.MaxMemberDescription)
 	}
-	character += " " + lookOrChoose(look)
+	role := ""
+	if len(m.Kinds) > 0 {
+		role = m.Kinds[0]
+	}
+	character += described(look, a.Config().Avatars.Colors(role, m.Engine, m.Model))
 	return a.startDrawing(ctx, m.ID, character, func(ctx context.Context, image string) error {
 		return a.Core.SetMemberPicture(ctx, m.ID, image, look)
 	})
@@ -193,7 +200,15 @@ func (a *App) DrawAssistant(ctx context.Context, id, look string) error {
 	if err != nil {
 		return err
 	}
-	character := p.Name + ", a calm personal assistant who runs projects for its owner. Personality: " + text.Clip(p.Personality, 200) + " " + lookOrChoose(look)
+	if look == "" {
+		snap, err := a.Core.Snapshot(ctx)
+		if err != nil {
+			return err
+		}
+		look = avatars.ChooseLook(drawingKey(id), a.looksBut(snap, id))
+	}
+	character := p.Name + ", a calm personal assistant who runs projects for its owner. Personality: " + text.Clip(p.Personality, 200) +
+		described(look, a.Config().Avatars.Colors(config.AssistantRole, p.Model.Engine, p.Model.Model))
 	return a.startDrawing(ctx, drawingKey(id), character, func(_ context.Context, image string) error {
 		return a.editAssistants(func(next *config.Config) error {
 			drawn := next.ProfileRef(id)
@@ -218,11 +233,30 @@ func resolveLook(given, last string) (string, error) {
 	return look, nil
 }
 
-func lookOrChoose(look string) string {
-	if look == "" {
-		return "Design their look yourself to suit them."
+// described ends a character with what is behind the face and its look.
+func described(look string, colors []string) string {
+	out := ""
+	if backdrop := avatars.Backdrop(colors); backdrop != "" {
+		out = " " + backdrop
 	}
-	return "Their look: " + look
+	return out + " Their look: " + look
+}
+
+// looksBut are the looks of every member and assistant but the one id
+// names, which a look designed for it should be unlike.
+func (a *App) looksBut(snap core.Snapshot, id string) []string {
+	var looks []string
+	for _, m := range snap.Members {
+		if m.ID != id && m.Avatar.Look != "" {
+			looks = append(looks, m.Avatar.Look)
+		}
+	}
+	for _, p := range a.Config().Assistants {
+		if p.ID != id && p.Avatar.Look != "" {
+			looks = append(looks, p.Avatar.Look)
+		}
+	}
+	return looks
 }
 
 // WaitForDrawings returns once every drawing under way has finished.

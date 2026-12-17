@@ -19,6 +19,7 @@ const DefaultAssistantName = "Milo"
 type Config struct {
 	Autopilot autopilot.Settings `json:"autopilot"`
 	Chat      Chat               `json:"chat"`
+	Avatars   AvatarStyle        `json:"avatars"`
 	Assistant Assistant          `json:"assistant"`
 	// Assistants are the assistant profiles the owner keeps on their team;
 	// Assistant.Seat says which of them is the assistant.
@@ -113,6 +114,7 @@ func Default() Config {
 	return Config{
 		Upgrade:     DefaultUpgrade(),
 		Chat:        Chat{LoadingPhrases: LoadingPhrases{Enabled: true}},
+		Avatars:     DefaultAvatarStyle(),
 		Assistant:   Assistant{Seat: DefaultProfile().ID, Theme: ThemeSystem},
 		Assistants:  []AssistantProfile{DefaultProfile()},
 		Dashboard:   Dashboard{Addr: "127.0.0.1:8340", Tailscale: "off", TailscalePort: 8443, AllowedUsers: []string{}},
@@ -165,6 +167,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.Upgrade.validate(); err != nil {
+		return err
+	}
+	if err := c.Avatars.validate(); err != nil {
 		return err
 	}
 	switch c.Assistant.Theme {

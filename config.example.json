@@ -97,6 +97,28 @@
     "max_model_calls_per_day": 100,
     "max_model_turns": 8
   },
+  "avatars": {
+    "background": "role+model",
+    "role_colors": {
+      "implementer": "#F4A261",
+      "reviewer": "#2A9D8F",
+      "qa": "#E9C46A",
+      "researcher": "#8AB6D6",
+      "designer": "#E5989B",
+      "pm": "#B8A1E3",
+      "assistant": "#A8C5A8"
+    },
+    "model_colors": {
+      "fable": "#B5543A",
+      "opus": "#D97757",
+      "sonnet": "#E8B98A",
+      "haiku": "#F2D9B8",
+      "claude": "#D97757",
+      "gpt": "#74AA9C",
+      "codex": "#74AA9C",
+      "openai-compatible": "#9AA5B1"
+    }
+  },
   "chat": {
     "loading_phrases": {
       "enabled": true

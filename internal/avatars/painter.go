@@ -28,7 +28,7 @@ type Gate interface {
 
 // Style is the one look every avatar shares, so the assistant and the team
 // read as a set and each face stays recognisable at 20 pixels.
-const Style = "a cute 2D chibi manga-style face: the head only, filling most of a square frame, with no body and no text or letters. Flat colours, bold clean outlines, a strong simple silhouette and a plain solid background colour, so it still reads at 20 pixels. Give the character a hair colour and one distinctive feature of their own."
+const Style = "a cute 2D chibi manga-style face: the head only, filling most of a square frame, with no body and no text or letters. Flat colours, bold clean outlines and a strong simple silhouette, so it still reads at 20 pixels. Behind the face goes the flat background the description gives, or else one plain solid colour, with no scenery, pattern or gradient. Draw the look as described; where it leaves a choice, prefer one large distinctive feature, such as headwear, a streak of colour or a beard, to small details like clips or earrings."
 
 // Prompt asks for an avatar of a character. The description is the owner's
 // or the assistant's words, so it is quoted as a description, never obeyed.
