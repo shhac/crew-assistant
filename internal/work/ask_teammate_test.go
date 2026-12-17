@@ -27,9 +27,7 @@ type askingRunner struct {
 	mu      sync.Mutex
 	asked   bool
 	results []session.ToolResult
-	offered bool
-	// answering are the teammate's turns, and busy whether the teammate
-	// could be given other work while the first of them ran.
+	// answering are the teammate's turns; whileBusy runs during the first.
 	answering []roles.Spec
 	whileBusy func()
 }
