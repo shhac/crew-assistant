@@ -337,7 +337,7 @@ func (lp *Loop) roleSpec(t core.Task, r core.Role, workDir string, write bool, m
 		spec.Instructions = strings.TrimSpace(spec.Instructions + "\n\n" + bundledskills.Fingerprint(digest))
 	}
 	spec.ProjectID, spec.TaskID, spec.Role = t.ProjectID, t.ID, kind
-	tools := lp.toolsFor(t, kind, r)
+	tools := lp.toolsFor(t, kind, r).asking(m.readable(), spec.Env)
 	tools.workDir = workDir
 	// The researcher, having read the repository, may propose how QA runs
 	// the app.

@@ -91,6 +91,9 @@ func (r roleTools) guideTools() string {
 		guide += " If your task is missing a requirement, add it with edit_task."
 	}
 	guide += " add_note leaves a note on your task for the rest of the team and the owner, such as something whoever works on it next should know; it sits beside your reply and never replaces it."
+	if r.ask != nil {
+		guide += fmt.Sprintf(" ask_teammate puts a question to someone else on your task's team and gives you their answer while you work: ask it where a teammate knows or can judge something you would otherwise guess at or leave for the owner, rather than for what you can find out yourself. They see your working copy as it stands, read-only. At most %d questions a turn.", maxAsks)
+	}
 	if r.design != "" {
 		if r.productionTurn > 0 {
 			guide += " " + roles.InlineAttachmentGuide
@@ -190,6 +193,9 @@ func (r roleTools) definitions() []session.ToolDefinition {
 	defs = append(defs, edit,
 		session.ToolDefinition{Name: "add_note", Description: "Leave a note on your own task for the rest of the team and the owner to read.", Schema: schema([]string{"text"})},
 	)
+	if r.ask != nil {
+		defs = append(defs, session.ToolDefinition{Name: "ask_teammate", Description: fmt.Sprintf("Ask someone else on your task's team a question and get their answer now, while you work. to is their name, or their role (implementer, reviewer, qa, researcher, designer or pm) when one person holds it. question is what you want to know, with what they need to answer it. They read your working copy as it stands and change nothing. Refused when they are busy with other work; at most %d questions a turn.", maxAsks), Schema: schema([]string{"to", "question"})})
+	}
 	if r.design != "" {
 		attach := session.ToolDefinition{Name: "attach_file", Description: "Attach a file, such as a mockup, to the design input you are giving; everyone who works on the task afterwards can open it. Give either content or path, not both. name is the file's name, with an extension saying its type (.svg, .html, .md, .txt, .json, .csv, .png, .jpg, .gif, .webp or .pdf), or empty to use the path's. content is the whole text of a text file you write out, such as an SVG or HTML mockup, or empty. path names a file already in the current directory, relative to it, or empty.", Schema: schema([]string{"name", "content", "path"})}
 		if r.generated != nil {

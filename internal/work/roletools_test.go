@@ -135,9 +135,9 @@ func TestEachRoleGetsItsTools(t *testing.T) {
 		web   bool
 		tools []string
 	}{
-		core.TaskResearching: {true, []string{"list_tasks", "read_task", "read_notes", "link_tasks", "unlink_tasks", "edit_task", "add_note"}},
-		core.TaskWriting:     {false, []string{"list_tasks", "read_task", "read_notes", "link_tasks", "unlink_tasks", "edit_task", "add_note"}},
-		core.TaskReviewing:   {false, []string{"list_tasks", "read_task", "read_notes", "link_tasks", "unlink_tasks", "edit_task", "add_note"}},
+		core.TaskResearching: {true, []string{"list_tasks", "read_task", "read_notes", "link_tasks", "unlink_tasks", "edit_task", "add_note", "ask_teammate"}},
+		core.TaskWriting:     {false, []string{"list_tasks", "read_task", "read_notes", "link_tasks", "unlink_tasks", "edit_task", "add_note", "ask_teammate"}},
+		core.TaskReviewing:   {false, []string{"list_tasks", "read_task", "read_notes", "link_tasks", "unlink_tasks", "edit_task", "add_note", "ask_teammate"}},
 	} {
 		task.Status = status
 		spec, cleanup, err := a.roleSpec(task, core.Role{Name: "Seat", Kinds: []string{core.RoleResearcher, core.RoleImplementer}, Engine: "claude"}, t.TempDir(), false, docsMedium{}, "prompt", nil)

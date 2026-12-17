@@ -72,6 +72,8 @@ type roleTools struct {
 	// the pull request the implementer's own task is stacked on.
 	stacks    bool
 	stackedOn *core.StackParent
+	// ask is set in a turn that may put questions to its teammates.
+	ask *teammateAsks
 }
 
 // proposing lets the role propose a run recipe, if playbook is a code team's.
@@ -312,6 +314,8 @@ func (r roleTools) execute(ctx context.Context, name string, raw json.RawMessage
 		}
 		_, err = r.lp.Core.EditTask(ctx, e)
 		return changed("Edited.", err)
+	case "ask_teammate":
+		return r.askTeammate(ctx, in["to"], in["question"])
 	case "add_note":
 		_, err := r.lp.Core.AddNote(ctx, core.NoteInput{Project: r.projectID, Task: taskID, By: r.name, Kind: r.kind, While: while, Text: in["text"]})
 		return changed("Noted.", err)

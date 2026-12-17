@@ -75,6 +75,18 @@ func (r Role) Working() string {
 	return r.Kinds[i]
 }
 
+// Answering is the role a seat answers a teammate's question in: the one it
+// works a task in, or else the first it holds, such as researcher or PM.
+func (r Role) Answering() string {
+	if kind := r.Working(); kind != "" {
+		return kind
+	}
+	if len(r.Kinds) > 0 {
+		return r.Kinds[0]
+	}
+	return RolePM
+}
+
 const (
 	RoleImplementer = "implementer"
 	RoleReviewer    = "reviewer"

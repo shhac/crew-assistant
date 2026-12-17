@@ -41,6 +41,9 @@ type Claim struct {
 	// Revoked keeps a superseded turn's scheduling hold and launch identity
 	// until it ends, but denies it authority to change the task.
 	Revoked bool `json:"revoked,omitempty"`
+	// Asking is the teammate's seat the turn has put a question to, busy
+	// with it until it answers.
+	Asking string `json:"asking,omitempty"`
 }
 
 const (
@@ -469,13 +472,8 @@ func busyPeople(v *Snapshot) map[string]busyWork {
 	busy := map[string]busyWork{}
 	for _, t := range v.Tasks {
 		for _, c := range t.Claims {
-			if c.Seat == "" {
-				continue
-			}
-			r, team := seatRole(v, t.ProjectID, t.Roles, c.Seat)
-			doing := onTask(v, t)
-			doing.Kind, doing.Seat, doing.Member = WaitMember, r.Name, r.Member
-			busy[personKey(t.ProjectID, team, r)] = busyWork{doing, t.ProjectID}
+			markBusy(busy, v, t, c.Seat)
+			markBusy(busy, v, t, c.Asking)
 		}
 	}
 	for _, p := range v.Projects {
@@ -487,6 +485,17 @@ func busyPeople(v *Snapshot) map[string]busyWork {
 		}
 	}
 	return busy
+}
+
+// markBusy marks the person in seat, if a claim names one, busy on t.
+func markBusy(busy map[string]busyWork, v *Snapshot, t Task, seat string) {
+	if seat == "" {
+		return
+	}
+	r, team := seatRole(v, t.ProjectID, t.Roles, seat)
+	doing := onTask(v, t)
+	doing.Kind, doing.Seat, doing.Member = WaitMember, r.Name, r.Member
+	busy[personKey(t.ProjectID, team, r)] = busyWork{doing, t.ProjectID}
 }
 
 // onTask is a person busy on t, as a Wait for them names it.

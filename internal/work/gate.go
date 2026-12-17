@@ -260,7 +260,13 @@ type fencedTools struct {
 }
 
 func (f fencedTools) CallTool(ctx context.Context, call session.ToolCall) (session.ToolResult, error) {
-	return f.ToolHandler.CallTool(core.FencedLike(ctx, f.turn), call)
+	ctx = core.FencedLike(ctx, f.turn)
+	// A turn a tool starts, such as a teammate answering, is accounted for
+	// with the turn that called it.
+	if state, ok := f.turn.Value(accountingFailureKey{}).(*accountingFailureState); ok {
+		ctx = context.WithValue(ctx, accountingFailureKey{}, state)
+	}
+	return f.ToolHandler.CallTool(ctx, call)
 }
 
 // runRole runs a role's turn within its engine's safety cap, if one is set:
