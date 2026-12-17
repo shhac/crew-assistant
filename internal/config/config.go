@@ -114,7 +114,7 @@ func Default() Config {
 	return Config{
 		Upgrade:     DefaultUpgrade(),
 		Chat:        Chat{LoadingPhrases: LoadingPhrases{Enabled: true}},
-		Avatars:     DefaultAvatarStyle(),
+		Avatars:     AvatarStyle{Background: BackgroundRoleModel},
 		Assistant:   Assistant{Seat: DefaultProfile().ID, Theme: ThemeSystem},
 		Assistants:  []AssistantProfile{DefaultProfile()},
 		Dashboard:   Dashboard{Addr: "127.0.0.1:8340", Tailscale: "off", TailscalePort: 8443, AllowedUsers: []string{}},

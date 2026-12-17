@@ -168,22 +168,9 @@ func (a *App) DrawMember(ctx context.Context, id, look string) error {
 		return err
 	}
 	if look == "" {
-		look = avatars.ChooseLook(m.ID, a.looksBut(snap, m.ID))
+		look = avatars.ChooseLook(m.ID, a.looksBut(snap.Members, m.ID))
 	}
-	// How a member works is left out: it says nothing of a face, and reads
-	// as a cue for the stock picture of someone in software.
-	character := m.Name + ", " + roleWords(m.Kinds) + "."
-	if m.Personality != "" {
-		character += " Personality: " + text.Clip(m.Personality, 200)
-	}
-	if m.Description != "" {
-		character += " Who they are: " + text.Clip(m.Description, core.MaxMemberDescription)
-	}
-	role := ""
-	if len(m.Kinds) > 0 {
-		role = m.Kinds[0]
-	}
-	character += described(look, a.Config().Avatars.Colors(role, m.Engine, m.Model))
+	character := memberCharacter(m, look, a.Config().Avatars)
 	return a.startDrawing(ctx, m.ID, character, func(ctx context.Context, image string) error {
 		return a.Core.SetMemberPicture(ctx, m.ID, image, look)
 	})
@@ -205,10 +192,10 @@ func (a *App) DrawAssistant(ctx context.Context, id, look string) error {
 		if err != nil {
 			return err
 		}
-		look = avatars.ChooseLook(drawingKey(id), a.looksBut(snap, id))
+		look = avatars.ChooseLook(drawingKey(id), a.looksBut(snap.Members, id))
 	}
 	character := p.Name + ", a calm personal assistant who runs projects for its owner. Personality: " + text.Clip(p.Personality, 200) +
-		described(look, a.Config().Avatars.Colors(config.AssistantRole, p.Model.Engine, p.Model.Model))
+		avatars.Described(look, a.Config().Avatars.Colors(config.AssistantRole, p.Model.Engine, p.Model.Model))
 	return a.startDrawing(ctx, drawingKey(id), character, func(_ context.Context, image string) error {
 		return a.editAssistants(func(next *config.Config) error {
 			drawn := next.ProfileRef(id)
@@ -233,20 +220,29 @@ func resolveLook(given, last string) (string, error) {
 	return look, nil
 }
 
-// described ends a character with what is behind the face and its look.
-func described(look string, colors []string) string {
-	out := ""
-	if backdrop := avatars.Backdrop(colors); backdrop != "" {
-		out = " " + backdrop
+// memberCharacter is a member as the painter is told of them. How they
+// work is left out: it says nothing of a face, and reads as a cue for the
+// stock picture of someone in software.
+func memberCharacter(m core.Member, look string, style config.AvatarStyle) string {
+	character := m.Name + ", " + roleWords(m.Kinds) + "."
+	if m.Personality != "" {
+		character += " Personality: " + text.Clip(m.Personality, 200)
 	}
-	return out + " Their look: " + look
+	if m.Description != "" {
+		character += " Who they are: " + text.Clip(m.Description, core.MaxMemberDescription)
+	}
+	role := ""
+	if len(m.Kinds) > 0 {
+		role = m.Kinds[0]
+	}
+	return character + avatars.Described(look, style.Colors(role, m.Engine, m.Model))
 }
 
 // looksBut are the looks of every member and assistant but the one id
 // names, which a look designed for it should be unlike.
-func (a *App) looksBut(snap core.Snapshot, id string) []string {
+func (a *App) looksBut(members []core.Member, id string) []string {
 	var looks []string
-	for _, m := range snap.Members {
+	for _, m := range members {
 		if m.ID != id && m.Avatar.Look != "" {
 			looks = append(looks, m.Avatar.Look)
 		}

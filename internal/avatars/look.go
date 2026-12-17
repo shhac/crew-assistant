@@ -28,11 +28,9 @@ func ChooseLook(seed string, taken []string) string {
 	others := strings.ToLower(strings.Join(taken, "\n"))
 	best, fewest := "", -1
 	for try := range lookTries {
-		pick := picker(seed, try)
-		hair, cut, mark := pick(lookHair), pick(lookCuts), pick(lookMark)
-		look := fmt.Sprintf("In their %s, with %s skin, %s hair in %s, and %s.", pick(lookAges), pick(lookSkin), hair, cut, mark)
+		look, traits := designLook(seed, try)
 		shared := 0
-		for _, trait := range []string{hair + " hair", cut, mark} {
+		for _, trait := range traits {
 			if strings.Contains(others, trait) {
 				shared++
 			}
@@ -47,17 +45,30 @@ func ChooseLook(seed string, taken []string) string {
 	return best
 }
 
-// picker draws traits for one try at a seed's look, each from its own
-// stretch of the hash.
-func picker(seed string, try int) func([]string) string {
+// designLook is one try at a look for seed, and the traits of it that no
+// one else on the team should share: its hair colour, its cut and its
+// feature. The hash is spent a trait at a time, in this order, which a
+// seed's look depends on.
+func designLook(seed string, try int) (look string, traits []string) {
 	h := fnv.New64a()
 	h.Write([]byte(seed + "/" + strconv.Itoa(try)))
 	n := h.Sum64()
-	return func(from []string) string {
+	pick := func(from []string) string {
 		choice := from[n%uint64(len(from))]
-		n = n/uint64(len(from)) ^ n<<7
+		n /= uint64(len(from))
 		return choice
 	}
+	hair, cut, mark := pick(lookHair)+" hair", pick(lookCuts), pick(lookMark)
+	return fmt.Sprintf("In their %s, with %s skin, %s in %s, and %s.", pick(lookAges), pick(lookSkin), hair, cut, mark), []string{hair, cut, mark}
+}
+
+// Described ends a character with what is behind the face and its look.
+func Described(look string, colors []string) string {
+	out := ""
+	if backdrop := Backdrop(colors); backdrop != "" {
+		out = " " + backdrop
+	}
+	return out + " Their look: " + look
 }
 
 // Backdrop says what is behind the face: one flat colour, or two meeting

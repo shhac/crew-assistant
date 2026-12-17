@@ -18,23 +18,26 @@ func TestDesignedLooksAreStableAndUnlikeEachOther(t *testing.T) {
 	for i := range 8 {
 		who := fmt.Sprintf("member-%d", i)
 		look := ChooseLook(who, taken)
-		for _, traits := range [][]string{lookHair, lookCuts, lookMark} {
-			for _, trait := range traits {
-				key := trait
-				if &traits[0] == &lookHair[0] {
-					key = trait + " hair"
-				}
-				if !strings.Contains(look, key) {
-					continue
-				}
-				if other, ok := seen[key]; ok {
-					t.Fatalf("%s and %s share %q: %s", who, other, key, look)
-				}
-				seen[key] = who
+		for _, trait := range traitsOf(t, who, look) {
+			if other, ok := seen[trait]; ok {
+				t.Fatalf("%s and %s share %q: %s", who, other, trait, look)
 			}
+			seen[trait] = who
 		}
 		taken = append(taken, look)
 	}
+}
+
+// traitsOf are the traits of the look that was designed for seed.
+func traitsOf(t *testing.T, seed, look string) []string {
+	t.Helper()
+	for try := range lookTries {
+		if designed, traits := designLook(seed, try); designed == look {
+			return traits
+		}
+	}
+	t.Fatalf("%q is not a look designed for %s", look, seed)
+	return nil
 }
 
 // A look the owner wrote counts as taken too, and when every trait is used
@@ -47,6 +50,14 @@ func TestADesignedLookAvoidsWhatIsTaken(t *testing.T) {
 	everything := strings.Join(lookHair, " hair, ") + " hair, " + strings.Join(lookCuts, ", ") + ", " + strings.Join(lookMark, ", ")
 	if ChooseLook("ada", []string{everything}) == "" {
 		t.Fatal("no look was designed once every trait was taken")
+	}
+	// With one try's traits taken in part, a look sharing fewer is chosen.
+	first, traits := designLook("ada", 0)
+	if got := ChooseLook("ada", []string{traits[0]}); got == first {
+		t.Fatalf("a look sharing a taken trait was chosen over one sharing none: %s", got)
+	}
+	if got := Described("Green cap", nil); got != " Their look: Green cap" {
+		t.Fatalf("a plain background should add nothing: %q", got)
 	}
 }
 

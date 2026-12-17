@@ -98,9 +98,9 @@ func TestAMembersDescriptionIsDrawnWithTheirLook(t *testing.T) {
 	a.drawings.Wait()
 	ofRune, ofAda := "Rune, "+roleWords([]string{core.RoleReviewer})+".", "Ada, "+roleWords([]string{core.RoleImplementer})+"."
 	style := config.DefaultAvatarStyle()
-	onReview := " " + avatars.Backdrop([]string{style.RoleColors[core.RoleReviewer], style.ModelColors["codex"]})
-	onWriting := " " + avatars.Backdrop([]string{style.RoleColors[core.RoleImplementer], style.ModelColors["claude"]})
-	if want := ofRune + onReview + " Their look: " + avatars.ChooseLook(plain.ID, nil); painter.seen[0] != want {
+	onReview := []string{style.RoleColors[core.RoleReviewer], style.ModelColors["codex"]}
+	onWriting := []string{style.RoleColors[core.RoleImplementer], style.ModelColors["claude"]}
+	if want := ofRune + avatars.Described(avatars.ChooseLook(plain.ID, nil), onReview); painter.seen[0] != want {
 		t.Fatalf("an empty description changed the prompt:\n got %q\nwant %q", painter.seen[0], want)
 	}
 	described, err := a.CreateMember(ctx, core.MemberInput{Name: "Ada", Kinds: []string{core.RoleImplementer}, Engine: "claude", Description: "A tall woman in her sixties with silver hair."})
@@ -119,9 +119,9 @@ func TestAMembersDescriptionIsDrawnWithTheirLook(t *testing.T) {
 	}
 	a.drawings.Wait()
 	for i, want := range []string{
-		ofAda + " Who they are: A tall woman in her sixties with silver hair." + onWriting + " Their look: " + avatars.ChooseLook(described.ID, []string{runesLook}),
-		ofAda + " Who they are: A tall woman in her sixties with silver hair." + onWriting + " Their look: Violet bob, round glasses",
-		ofRune + onReview + " Their look: Green cap",
+		ofAda + " Who they are: A tall woman in her sixties with silver hair." + avatars.Described(avatars.ChooseLook(described.ID, []string{runesLook}), onWriting),
+		ofAda + " Who they are: A tall woman in her sixties with silver hair." + avatars.Described("Violet bob, round glasses", onWriting),
+		ofRune + avatars.Described("Green cap", onReview),
 	} {
 		if painter.seen[i+1] != want {
 			t.Fatalf("drawing %d:\n got %q\nwant %q", i+1, painter.seen[i+1], want)
@@ -200,6 +200,14 @@ func TestRedrawingAnAssistantDrawsThatProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.drawings.Wait()
+	// With no look of its own, an assistant is given one unlike everyone
+	// else's, kept as theirs, on the assistant's and its model's colours.
+	drawn, _ := a.Config().Profile(iris.ID)
+	model := config.DefaultProfile().Model
+	designed := avatars.ChooseLook(drawingKey(iris.ID), a.looksBut(nil, iris.ID))
+	if want := avatars.Described(designed, config.DefaultAvatarStyle().Colors(config.AssistantRole, model.Engine, model.Model)); drawn.Avatar.Look != designed || !strings.HasSuffix(painter.seen[0], want) {
+		t.Fatalf("assistant look %q, character %q, want it to end %q", drawn.Avatar.Look, painter.seen[0], want)
+	}
 	if err := a.DrawAssistant(ctx, "milo", "Silver hair, a green scarf"); err != nil {
 		t.Fatal(err)
 	}
