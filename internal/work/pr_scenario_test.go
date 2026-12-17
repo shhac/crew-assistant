@@ -123,6 +123,8 @@ func (f *fakeGitHub) run(_ context.Context, args ...string) ([]byte, error) {
 			if f.decision == "APPROVED" {
 				pr["mergeStateStatus"] = "CLEAN"
 			}
+		case "NONE":
+			pr["statusCheckRollup"] = []map[string]string{}
 		default:
 			pr["statusCheckRollup"] = []map[string]string{{"name": "build", "status": "IN_PROGRESS"}}
 		}

@@ -639,3 +639,25 @@ func isAncestor(t *testing.T, repo, ancestor, of string) bool {
 	cmd.Dir = repo
 	return cmd.Run() == nil
 }
+
+// A pull request GitHub calls mergeable the moment it opens, with no checks
+// yet, changes in nothing GitHub reports once their time has passed, so the
+// loop must have set itself to look again.
+func TestAPullRequestOpenedMergeableIsLookedAtAgainOnceChecksHadTheirTime(t *testing.T) {
+	t.Parallel()
+	s := newPRScenario(t, 2, withPM, func(_ *testing.T, _ *Loop, _ *TeamChoice, land *core.LandPolicy) { land.Open = "" })
+	s.runner.ending = func(int) string { return prBlock("Add Feature", "Adds Feature so callers can use it.") }
+	s.gh.mu.Lock()
+	s.gh.checks, s.gh.decision, s.gh.mergeState = "NONE", "", "CLEAN"
+	s.gh.mu.Unlock()
+	task := s.current(t)
+	if task.Status != core.TaskAwaiting || !task.PROpen() {
+		t.Fatalf("the pull request did not open: %s %s", task.Status, task.Detail)
+	}
+	snap, _ := s.a.Core.Snapshot(s.ctx)
+	if !slices.ContainsFunc(snap.Wakes, func(w core.Wake) bool {
+		return w.TaskID == s.id && w.Owner == core.WakeLoop && w.On == core.WakeOnTime && w.Status == core.WakeWaiting
+	}) {
+		t.Fatalf("nothing looks at the pull request again once its checks have had time to start: %+v", snap.Wakes)
+	}
+}

@@ -57,6 +57,11 @@ func (lp *Loop) watchPR(ctx context.Context, t core.Task, repo string, pr github
 	if err != nil {
 		return err
 	}
+	// The task as it is kept, not as the step was handed it: a pull request
+	// opened in this step has its push recorded only there.
+	if kept, ok := findTask(snap, t.ProjectID, t.ID); ok {
+		t = kept
+	}
 	have := map[string]bool{}
 	for _, w := range snap.Wakes {
 		if w.TaskID == t.ID && w.Owner == core.WakeLoop && w.Status == core.WakeWaiting && (w.Target == target || w.On == core.WakeOnTime) {
