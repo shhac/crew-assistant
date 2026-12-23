@@ -881,6 +881,7 @@ export type DecisionKind =
   | "escalation"
   | "failure"
   | "pm-question"
+  | "stale-close"
   | "release"
   | "release-failed";
 export interface OwnerSplit {

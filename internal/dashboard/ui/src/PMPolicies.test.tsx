@@ -17,14 +17,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("shows five independent default-On policies and sends revision-fenced owner choices", async () => {
+it("shows each policy with its own default and sends revision-fenced owner choices", async () => {
   const { calls } = recordFetch();
   const refresh = vi.fn(async () => {});
   const props = { scope: "team" as const, id: "t", refresh, revision: 0 };
   const { rerender } = render(<PMPolicies {...props} />);
   const fields = screen.getAllByRole("combobox") as HTMLSelectElement[];
-  expect(fields).toHaveLength(5);
+  expect(fields).toHaveLength(6);
   for (const field of fields) expect(field.value).toBe("default");
+  expect(fields.map((field) => field.options[0].textContent?.trim())).toEqual([
+    ...Array(5).fill("Default (On)"),
+    "Default (Off)",
+  ]);
   fireEvent.change(screen.getByLabelText("Close queued duplicates"), {
     target: { value: "off" },
   });

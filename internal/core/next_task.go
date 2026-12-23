@@ -28,7 +28,12 @@ func (s *Service) NextTask(ctx context.Context) (Task, bool, error) {
 			if p == nil || p.Playbook == nil {
 				continue
 			}
-			startTask(v, p, t, s.now().UTC())
+			now := s.now().UTC()
+			if staleLookDue(p, *t, now) {
+				lookAgain(v, p, t, now)
+				continue
+			}
+			startTask(v, p, t, now)
 			out, found = *t, true
 			return nil
 		}

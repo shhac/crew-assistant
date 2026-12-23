@@ -197,7 +197,9 @@ export function RequestEdits({
           const description =
             a.policy === "close_duplicate"
               ? `Closed as a duplicate${label ? ` of ${label}` : ""}`
-              : "Team action";
+              : a.policy === "close_stale"
+                ? "Closed before it started"
+                : "Team action";
           return (
             <div key={a.id} className="plan-part">
               <p className="label">
@@ -210,7 +212,11 @@ export function RequestEdits({
                   type="button"
                   className="link-button small"
                   disabled={busy}
-                  aria-label="Undo PM duplicate closure"
+                  aria-label={
+                    a.policy === "close_duplicate"
+                      ? "Undo PM duplicate closure"
+                      : "Undo PM closure"
+                  }
                   onClick={() =>
                     void run(async () => {
                       await undoPMAction(task.project_id, task.id, a.id);

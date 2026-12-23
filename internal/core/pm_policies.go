@@ -8,7 +8,7 @@ import (
 
 // PMPolicyDefaults returns a copy of the authority table.
 func PMPolicyDefaults() map[string]bool {
-	return map[string]bool{"rescope": true, "accept_leftovers": true, "pause_loop": true, "change_approach": true, "close_duplicate": true}
+	return map[string]bool{"rescope": true, "accept_leftovers": true, "pause_loop": true, "change_approach": true, "close_duplicate": true, PolicyCloseStale: false}
 }
 
 // PMPolicyOn reads only PM authority, never Geoffrey's modes.

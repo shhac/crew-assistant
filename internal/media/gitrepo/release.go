@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/shhac/crew-assistant/internal/releaseversion"
 )
@@ -111,6 +112,16 @@ func (r Repo) CommitsSince(ctx context.Context, tag, tip string) ([]string, int,
 }
 
 // RemoteTag distinguishes absence from a failed lookup and peels annotations.
+// SubjectsSince are the newest commits on tip's first-parent line made
+// since a time, as short hash and subject, at most 40.
+func (r Repo) SubjectsSince(ctx context.Context, tip string, since time.Time) ([]string, error) {
+	out, err := run(ctx, r.Workspace(), "log", "--first-parent", "-40", "--since="+since.UTC().Format(time.RFC3339), "--format=%h %s", tip)
+	if err != nil || strings.TrimSpace(out) == "" {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSpace(out), "\n"), nil
+}
+
 func (r Repo) RemoteTag(ctx context.Context, url, version string, config []string) (string, error) {
 	args := append(append([]string(nil), config...), "ls-remote", "--tags", url, "refs/tags/"+version, "refs/tags/"+version+"^{}")
 	out, err := run(ctx, r.Workspace(), args...)

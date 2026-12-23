@@ -667,7 +667,14 @@ const pmPolicies = [
     "Close queued duplicates",
     "Only never-started tasks with no unfinished dependants. Every closure has undo.",
   ],
+  [
+    "close_stale",
+    "Close queued work that was overtaken",
+    "A task that waited over a day is checked before it starts. On: the PM closes one already done or overtaken, with its evidence and an undo. Off: it asks you.",
+  ],
 ] as const;
+
+const offByDefault: readonly string[] = ["close_stale"];
 
 /** Existing form controls, independently owned by the owner, not Geoffrey. */
 export function PMPolicies({
@@ -688,8 +695,8 @@ export function PMPolicies({
     <fieldset className="form">
       <legend>PM policies</legend>
       <p className="hint">
-        Separate from assistant automation. All five default On. The first four
-        explain and recommend for now.
+        Separate from assistant automation. Each defaults On unless it says
+        otherwise. The first four explain and recommend for now.
       </p>
       {pmPolicies.map(([key, label, caption]) => (
         <label key={key}>
@@ -719,7 +726,9 @@ export function PMPolicies({
               });
             }}
           >
-            <option value="default">Default (On)</option>
+            <option value="default">
+              {offByDefault.includes(key) ? "Default (Off)" : "Default (On)"}
+            </option>
             <option value="on">On</option>
             <option value="off">Off</option>
           </select>

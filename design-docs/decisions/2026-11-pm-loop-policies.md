@@ -116,3 +116,17 @@ approach pauses. They could extend the action effects and checked undo without
 creating a second audit history. Cross-project loop diagnosis could reuse the
 exported pure report. A later policy could add an independent Off default to
 the defaults table. Nothing in this part changed landing or delivery authority.
+
+## A look before a task that waited starts (2026-12-23)
+
+`close_stale` is that later policy, and the first that defaults Off. A queued
+task whose work never started and that has waited over a day goes back to the
+PM once as it is about to start (`core/stale_look.go`), with what finished,
+what the owner decided and what was committed since in the PM's prompt. The PM
+keeps it, asks the owner about it, or proposes closing it with a reason and
+evidence. With the policy On, and where no owner link or hold and no
+unfinished work rests on the task, the PM closes it through the same action
+log, with the same undo. Otherwise the owner gets one decision, recommending
+closing, with the evidence; only that choice closes the task. A team with no
+PM, or a PM that could not look, starts the task as before. What is queued
+behind the task goes on while the PM looks, and the task keeps its place.

@@ -87,7 +87,8 @@ func (lp *Loop) pmTurn(ctx context.Context, projectID string, seat core.Role) er
 	if err != nil {
 		return err
 	}
-	base := pmPrompt(snap, p)
+	commits, commitsErr := lp.commitsSinceStale(ctx, snap, p)
+	base := pmPromptWith(snap, p, commits, commitsErr)
 	var releaseSeen core.ReleaseContext
 	if p.Playbook != nil && p.Playbook.Release != nil {
 		releaseSeen, err = lp.releaseContext(ctx, p)
@@ -194,6 +195,12 @@ func pmToldText(snap core.Snapshot, p core.Project) string {
 // pmPrompt is everything the PM needs to order the list: the brief, every
 // unfinished task with its plan and what it waits for, and who set the order.
 func pmPrompt(snap core.Snapshot, p core.Project) string {
+	return pmPromptWith(snap, p, nil, nil)
+}
+
+// pmPromptWith is the PM's prompt with the commits since the oldest task
+// back with it was queued, or why they could not be read.
+func pmPromptWith(snap core.Snapshot, p core.Project, commits []string, commitsErr error) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You keep the to-do list for the project %s. Goal: %s\n", p.Title, p.Brief.Goal)
 	b.WriteString(pmTeamLine(p))
@@ -216,6 +223,11 @@ The order is yours to set directly. Never ask the owner to approve or confirm an
 Tasks in triage are new work from the owner or the assistant, waiting for you before the team takes them. For each one: tidy its title and requirements with edit_task so ` + firstSeat(p) + ` starts from a clear ask, and link it with link_tasks where it depends on or relates to other work. Then send it on to the team, "to": "research", which sends it towards the to-do list, where the order below may place it; or, only when you cannot shape it without the owner, keep it in triage and ask them, "to": "owner", with the question. If To do is full, a task sent on waits for room in Triage and its id is ignored in the order until it joins the queue. A task left out stays in triage until you next look.
 `)
 	}
+	if pmStale(&b, snap, p, commits, commitsErr) {
+		b.WriteString(`
+A task marked "back with you" waited over a day in the queue and was about to start. Before the team spends time on it, check it is still worth doing, against what finished, what the owner decided and what was committed since. Keep it, "to": "research", tidying it first with edit_task if what it names has changed; or, when the work is already done or something since has overtaken it, propose closing it: "to": "close", with "reason" in one or two plain sentences and "evidence" naming the tasks, decisions or commits above that show it. Close only on evidence listed here, never on a guess; when unsure, keep it. Each task gets this look once.
+`)
+	}
 	if pmPRChoices(&b, snap, p) {
 		b.WriteString(`
 The owner turned pull requests off for this project. Each task above under "Started with pull requests" began with them: choose whether it carries on with them as it started ("keep": true), or lands the project's way from here ("keep": false), which closes its pull request, if one is open, and decides again before it lands. Keep one far along with its reviewers; move one that hasn't reached its pull request yet, or whose pull request has nothing worth keeping.
@@ -223,7 +235,7 @@ The owner turned pull requests off for this project. Each task above under "Star
 	}
 	b.WriteString(`
 Name each task by one id: its readable id, such as CA-3, or its canonical id. Reply with only this JSON object:
-{"triage": [{"task": "id of a task in triage", "to": "research or owner", "question": "for the owner only: what you need them to decide"}], "order": ["every queued task id, in the order they should start, with any you send on from triage"], "depends": [{"task": "id", "on": ["ids it must wait for; the full list, replacing what it has"]}], "pull_requests": [{"task": "id of a task that started with pull requests", "keep": true}], "note": "one line on what you changed and why", "questions": ["only decisions the owner must make, such as conflicting priorities; never approval of an order"]}`)
+{"triage": [{"task": "id of a task in triage", "to": "research, owner or, for a task back with you, close", "question": "for the owner only: what you need them to decide", "reason": "for close only", "evidence": ["for close only"]}], "order": ["every queued task id, in the order they should start, with any you send on from triage"], "depends": [{"task": "id", "on": ["ids it must wait for; the full list, replacing what it has"]}], "pull_requests": [{"task": "id of a task that started with pull requests", "keep": true}], "note": "one line on what you changed and why", "questions": ["only decisions the owner must make, such as conflicting priorities; never approval of an order"]}`)
 	return b.String()
 }
 
@@ -359,8 +371,63 @@ func pmTriage(b *strings.Builder, snap core.Snapshot, p core.Project) bool {
 		if t.Answered {
 			b.WriteString("  the owner has answered your question about it\n")
 		}
+		if d, ok := findDecision(snap, t.DecisionID); t.StaleLook && ok && d.Kind == core.DecisionStaleClose && d.Status == core.DecisionOpen {
+			b.WriteString("  the owner is deciding whether to close it; leave it out\n")
+		} else if t.StaleLook {
+			fmt.Fprintf(b, "  back with you: queued %s ago and about to start; check it is still worth doing\n", waited(t))
+		}
 	}
 	return found
+}
+
+// waited is how long ago a task was queued, in days.
+func waited(t core.Task) string {
+	days := int(t.UpdatedAt.Sub(t.CreatedAt).Hours() / 24)
+	if days <= 1 {
+		return "over a day"
+	}
+	return fmt.Sprintf("%d days", days)
+}
+
+// pmStale tells the PM what it needs to judge the tasks back with it for
+// having waited: what landed and what the owner decided since the oldest of
+// them was queued. It reports whether there are any.
+func pmStale(b *strings.Builder, snap core.Snapshot, p core.Project, commits []string, commitsErr error) bool {
+	var since time.Time
+	for _, t := range snap.Tasks {
+		if t.ProjectID == p.ID && t.Status == core.TaskTriage && t.StaleLook && (since.IsZero() || t.CreatedAt.Before(since)) {
+			since = t.CreatedAt
+		}
+	}
+	if since.IsZero() {
+		return false
+	}
+	fmt.Fprintf(b, "\nSince %s, when the oldest task back with you was queued:\n", since.UTC().Format("2006-01-02"))
+	listed := false
+	for _, t := range snap.Tasks {
+		if t.ProjectID == p.ID && (t.Status == core.TaskLanded || t.Status == core.TaskDelivered) && t.UpdatedAt.After(since) {
+			fmt.Fprintf(b, "- finished %s: %s\n", t.Label(), text.Clip(t.Objective, 160))
+			listed = true
+		}
+	}
+	for _, d := range snap.Decisions {
+		if d.ProjectID == p.ID && d.Status == core.DecisionResolved && d.ResolvedAt != nil && d.ResolvedAt.After(since) && d.AnsweredBy != "" {
+			fmt.Fprintf(b, "- decided, %s: %s\n", text.Clip(d.Title, 160), text.Clip(d.Answer, 160))
+			listed = true
+		}
+	}
+	switch {
+	case commitsErr != nil:
+		b.WriteString("- the commits since could not be read\n")
+	case len(commits) > 0:
+		b.WriteString("Commits on the project's branch since, newest first:\n")
+		for _, c := range commits {
+			fmt.Fprintf(b, "- %s\n", text.Clip(c, 160))
+		}
+	case !listed:
+		b.WriteString("- nothing recorded\n")
+	}
+	return true
 }
 
 // waitsLine is what a task waits for, marking what the owner set: the team
@@ -467,9 +534,11 @@ func parsePM(reply string) (core.PMAnswer, []string, error) {
 	var in struct {
 		Release *core.ReleaseProposal `json:"release"`
 		Triage  []struct {
-			Task     string `json:"task"`
-			To       string `json:"to"`
-			Question string `json:"question"`
+			Task     string   `json:"task"`
+			To       string   `json:"to"`
+			Question string   `json:"question"`
+			Reason   string   `json:"reason"`
+			Evidence []string `json:"evidence"`
 		} `json:"triage"`
 		Order   []string `json:"order"`
 		Depends []struct {
@@ -491,7 +560,7 @@ func parsePM(reply string) (core.PMAnswer, []string, error) {
 		answer.Depends[strings.TrimSpace(d.Task)] = d.On
 	}
 	for _, r := range in.Triage {
-		answer.Triage = append(answer.Triage, core.TriageRelease{Task: strings.TrimSpace(r.Task), To: strings.ToLower(strings.TrimSpace(r.To)), Question: strings.TrimSpace(r.Question)})
+		answer.Triage = append(answer.Triage, core.TriageRelease{Task: strings.TrimSpace(r.Task), To: strings.ToLower(strings.TrimSpace(r.To)), Question: strings.TrimSpace(r.Question), Reason: strings.TrimSpace(r.Reason), Evidence: r.Evidence})
 	}
 	for _, c := range in.PullRequests {
 		if c.Keep != nil {
@@ -499,4 +568,29 @@ func parsePM(reply string) (core.PMAnswer, []string, error) {
 		}
 	}
 	return answer, asked(in.Questions, 5), nil
+}
+
+// commitsSinceStale are the commits on the project's branch since the
+// oldest task back with the PM was queued; none where no task is, or the
+// project's medium keeps no commits.
+func (lp *Loop) commitsSinceStale(ctx context.Context, snap core.Snapshot, p core.Project) ([]string, error) {
+	var since time.Time
+	for _, t := range snap.Tasks {
+		if t.ProjectID == p.ID && t.Status == core.TaskTriage && t.StaleLook && (since.IsZero() || t.CreatedAt.Before(since)) {
+			since = t.CreatedAt
+		}
+	}
+	if since.IsZero() || p.Playbook == nil || p.Playbook.Medium != core.MediumGit {
+		return nil, nil
+	}
+	m, err := lp.gitMediumFor(ctx, p, p.Playbook)
+	if err != nil {
+		return nil, err
+	}
+	defer m.locked()()
+	tip, err := releaseTarget(ctx, m, p.Playbook.Land)
+	if err != nil {
+		return nil, err
+	}
+	return m.repo.SubjectsSince(ctx, tip, since)
 }

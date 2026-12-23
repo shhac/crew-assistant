@@ -36,6 +36,10 @@ type Task struct {
 	PRSwitchBy  string           `json:"pr_switch_by,omitempty"` // Deferred until the recorded PR delivery is reconciled.
 	// SentOn is a triaged task waiting for room in To do, never triaged again.
 	SentOn bool `json:"sent_on,omitempty"`
+	// StaleLook is a task back with the PM because it waited over a day
+	// before starting, and LookedAt when that look ended; see stale_look.go.
+	StaleLook bool       `json:"stale_look,omitempty"`
+	LookedAt  *time.Time `json:"looked_at,omitempty"`
 	// Stage is where the task sits on its project's board, derived from the
 	// rest of the record; see stage.go.
 	Stage string `json:"stage,omitempty"`

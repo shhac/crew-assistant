@@ -39,6 +39,9 @@ type TriageRelease struct {
 	Task     string
 	To       string
 	Question string
+	// Reason and Evidence are why a task looked at again should close.
+	Reason   string
+	Evidence []string
 }
 
 // Where a task leaves triage for.
@@ -177,6 +180,8 @@ func triage(v *Snapshot, p *Project, r TriageRelease, now time.Time) string {
 		recordTask(v, now, t, "decision.opened", d.Title)
 		derive(v, t)
 		return "Asked you about “" + t.Objective + "”"
+	case TriageToClose:
+		return proposeClose(v, p, t, r, now)
 	}
 	return ""
 }
@@ -188,6 +193,7 @@ func release(v *Snapshot, t *Task, now time.Time) {
 		dismiss(v, d, now, "No longer needed: the task went on to the team")
 	}
 	t.SentOn, t.Waiting = false, nil
+	looked(t, now)
 	t.Detail = ""
 	t.Status, t.DecisionID, t.UpdatedAt = TaskQueued, "", now
 	derive(v, t)

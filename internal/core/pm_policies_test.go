@@ -25,8 +25,8 @@ func TestPMPoliciesDefaultIndependentlyAndPreserveExplicitChoices(t *testing.T) 
 				}
 			}
 			snap, _ := s.Snapshot(testContext)
-			for key := range PMPolicyDefaults() {
-				if !PMPolicyOn(snap, p.ID, key) {
+			for key, on := range PMPolicyDefaults() {
+				if PMPolicyOn(snap, p.ID, key) != on {
 					t.Fatal(key)
 				}
 			}
@@ -49,8 +49,8 @@ func TestPMPoliciesDefaultIndependentlyAndPreserveExplicitChoices(t *testing.T) 
 				}
 			}
 			snap, _ = s.Snapshot(testContext)
-			for key := range PMPolicyDefaults() {
-				if got := PMPolicyOn(snap, p.ID, key); got != (key != "close_duplicate") {
+			for key, on := range PMPolicyDefaults() {
+				if got := PMPolicyOn(snap, p.ID, key); got != (on && key != "close_duplicate") {
 					t.Fatalf("%s=%v", key, got)
 				}
 			}
@@ -158,8 +158,8 @@ func TestEveryPMPolicyCanBeDisabledIndependently(t *testing.T) {
 					t.Fatal(err)
 				}
 				snap, _ := s.Snapshot(testContext)
-				for key := range PMPolicyDefaults() {
-					if PMPolicyOn(snap, p.ID, key) != (key != policy) {
+				for key, on := range PMPolicyDefaults() {
+					if PMPolicyOn(snap, p.ID, key) != (on && key != policy) {
 						t.Fatalf("changed %s unexpectedly", key)
 					}
 				}

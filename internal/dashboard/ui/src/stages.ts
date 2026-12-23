@@ -212,6 +212,11 @@ const decisionKinds: Record<string, DecisionKindWords> = {
     ...askForAnswer,
   },
   "pm-question": { ...otherDecision, badge: "Question from the PM" },
+  "stale-close": {
+    ...otherDecision,
+    badge: "Still worth doing?",
+    step: () => "Waiting on whether to close it",
+  },
   "pr-flow": {
     ...otherDecision,
     badge: "Pull requests are off",

@@ -693,6 +693,12 @@ func startQueued(v *Snapshot, p *Project, busy map[string]busyWork, admit Admit,
 			waits[t.ID] = &Wait{Kind: WaitProjectCap, Active: active, Cap: limit}
 			break
 		}
+		// One that waited over a day goes past the PM first. What is queued
+		// behind it goes on meanwhile; it keeps its place for when it is back.
+		if staleLookDue(p, *t, now) {
+			lookAgain(v, p, t, now)
+			continue
+		}
 		status, stage := TaskWriting, StageImplementing
 		if entry, ok := ProjectFlow(p).Entry(*t); ok {
 			status, stage = entry.Status(), entry.Column()

@@ -163,8 +163,11 @@ func applyPMAction(v *Snapshot, t *Task, policy, key string, out *PMAction, chan
 	out.Policy, out.Key, out.Status = policy, key, "performed"
 	t.PMActions = append(t.PMActions, *out)
 	what := "updated " + pmTaskLabel(t)
-	if policy == "close_duplicate" {
+	switch policy {
+	case "close_duplicate":
 		what = "closed " + pmTaskLabel(t) + " as a duplicate of " + out.Effects.DuplicateLabel
+	case PolicyCloseStale:
+		what = "closed " + pmTaskLabel(t) + " before it started"
 	}
 	recordTask(v, out.At, t, "pm.action", out.By+" "+what+": "+out.Reason)
 	derive(v, t)
@@ -191,7 +194,7 @@ func (s *Service) UndoPMAction(ctx context.Context, projectID, taskID, actionID,
 		if a.Status != "performed" {
 			return fmt.Errorf("this action was already undone: %w", ErrConflict)
 		}
-		if a.Policy != "close_duplicate" {
+		if a.Policy != "close_duplicate" && a.Policy != PolicyCloseStale {
 			return fmt.Errorf("this policy has no checked undo")
 		}
 		if t.Status != TaskStopped || t.DuplicateOf != a.Effects.DuplicateOf || !t.StartedAt.IsZero() || t.Attempt != 0 || t.Plan != nil || len(t.Revisions) > 0 || t.TextVersion != a.Effects.PriorTextVersion || t.Detail != a.Effects.ClosedDetail {
@@ -205,7 +208,11 @@ func (s *Service) UndoPMAction(ctx context.Context, projectID, taskID, actionID,
 		if p := project(v, projectID); p != nil {
 			p.listChanged()
 		}
-		recordTask(v, now, t, "pm.action.undone", "Owner undid a duplicate closure of "+pmTaskLabel(t))
+		what := "a duplicate closure of "
+		if a.Policy == PolicyCloseStale {
+			what = "the closing before it started of "
+		}
+		recordTask(v, now, t, "pm.action.undone", "Owner undid "+what+pmTaskLabel(t))
 		derive(v, t)
 		out = *t
 		var ids []string

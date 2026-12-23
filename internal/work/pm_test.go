@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -334,7 +335,7 @@ func TestThePMAsksTheOwnerAboutATaskInTriageThroughTheLoop(t *testing.T) {
 func TestThePMIsToldWhatWaitsInTriage(t *testing.T) {
 	t.Parallel()
 	answer, _, err := parsePM(`{"triage": [{"task": " S-3 ", "to": " Research "}, {"task": "S-4", "to": "owner", "question": " Which? "}], "order": []}`)
-	if err != nil || !slices.Equal(answer.Triage, []core.TriageRelease{{Task: "S-3", To: core.TriageToResearch}, {Task: "S-4", To: core.TriageToOwner, Question: "Which?"}}) {
+	if err != nil || !reflect.DeepEqual(answer.Triage, []core.TriageRelease{{Task: "S-3", To: core.TriageToResearch}, {Task: "S-4", To: core.TriageToOwner, Question: "Which?"}}) {
 		t.Fatalf("answer %+v: %v", answer.Triage, err)
 	}
 	p := core.Project{ID: "p", Title: "Site", Brief: core.Brief{Goal: "Ship"}}
@@ -444,5 +445,41 @@ func TestNoPMDoesNotLoopOnSentOnTasksWhenTodoIsFull(t *testing.T) {
 	}
 	if len(runner.seen) != 0 {
 		t.Fatal("missing PM started a turn")
+	}
+}
+
+func TestThePMIsToldWhatHappenedSinceATaskBackWithItWasQueued(t *testing.T) {
+	t.Parallel()
+	queued := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
+	after := queued.Add(48 * time.Hour)
+	p := core.Project{ID: "p", Title: "Site", Brief: core.Brief{Goal: "Ship"}}
+	snap := core.Snapshot{
+		Projects: []core.Project{p},
+		Tasks: []core.Task{
+			{ID: "old", ProjectID: "p", Objective: "Add search", Status: core.TaskTriage, StaleLook: true, CreatedAt: queued, UpdatedAt: queued.Add(72 * time.Hour)},
+			{ID: "done", ProjectID: "p", Objective: "Search box", Status: core.TaskLanded, UpdatedAt: after},
+			{ID: "before", ProjectID: "p", Objective: "Footer", Status: core.TaskLanded, UpdatedAt: queued.Add(-time.Hour)},
+		},
+		Decisions: []core.Decision{{ID: "d", ProjectID: "p", Title: "Drop the old index?", Answer: "Yes", AnsweredBy: core.FromOwner, Status: core.DecisionResolved, ResolvedAt: &after}},
+	}
+	prompt := pmPromptWith(snap, p, []string{"abc1234 feat: add search"}, nil)
+	for _, want := range []string{"back with you: queued 3 days ago", "Since 2026-10-01", "finished done: Search box", "decided, Drop the old index?: Yes", "abc1234 feat: add search", `"to": "close"`, "never on a guess"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(prompt, "Footer") {
+		t.Error("the prompt lists work finished before the task was queued")
+	}
+	if unread := pmPromptWith(snap, p, nil, errors.New("offline")); !strings.Contains(unread, "the commits since could not be read") {
+		t.Error("the prompt does not say the commits could not be read")
+	}
+	snap.Tasks[0].StaleLook = false
+	if plain := pmPromptWith(snap, p, nil, nil); strings.Contains(plain, "back with you: queued") || strings.Contains(plain, "never on a guess") {
+		t.Error("a task in ordinary triage is offered closing")
+	}
+	answer, _, err := parsePM(`{"triage": [{"task": "old", "to": "close", "reason": " Shipped. ", "evidence": ["abc1234 feat: add search"]}]}`)
+	if err != nil || len(answer.Triage) != 1 || answer.Triage[0].To != core.TriageToClose || answer.Triage[0].Reason != "Shipped." || len(answer.Triage[0].Evidence) != 1 {
+		t.Fatalf("answer %+v: %v", answer.Triage, err)
 	}
 }

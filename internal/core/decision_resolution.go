@@ -165,6 +165,13 @@ func (s *Service) finishDecisionUsing(ctx context.Context, id, answer, dispositi
 		// The owner's answer to the PM goes to its next look at the list;
 		// an answer about one task in triage says which, and answers that
 		// come in before the PM looks are all kept.
+		if d.Kind == DecisionStaleClose {
+			words := ""
+			if disposition == DispositionCustom {
+				words = answer
+			}
+			resolveStaleClose(v, d, disposition == DispositionChoice && answer == ChoiceCloseStale, words, now)
+		}
 		if d.Kind == DecisionPMQuestion && d.Status == DecisionResolved {
 			if p := project(v, d.ProjectID); p != nil {
 				answer := d.Answer
