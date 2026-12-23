@@ -583,7 +583,7 @@ func teammateQuestion(reports []core.Unreachable) string {
 	for _, u := range reports {
 		fmt.Fprintf(&b, "- %s (why I couldn't: %s)\n", text.Clip(u.Criterion, 500), orDash(text.Clip(u.Why, 300)))
 	}
-	b.WriteString("\nIf one isn't met, ask for changes as you would for any finding. If you can't check one either, write " + cannotCheck + " and which one in your summary, and it goes to the owner.")
+	b.WriteString("\nIf one isn't met, ask for changes as you would for any finding. If you can't check one either, or one is work that hasn't been done rather than something to check, write " + cannotCheck + " and which one in your summary, and it goes to the owner.")
 	return b.String()
 }
 

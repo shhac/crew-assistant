@@ -92,3 +92,12 @@ func TestAClassificationQuotingAReviewFindingAnswersIt(t *testing.T) {
 		t.Fatalf("a report of its own stays the implementer's: %+v", unrelated[0])
 	}
 }
+
+// QA can check a draft, not do the implementer's work: asked about work that
+// was never done, it is told to hand it on rather than report on the rest.
+func TestATeammateIsToldToHandOnWorkThatWasNotDone(t *testing.T) {
+	q := teammateQuestion([]core.Unreachable{{Criterion: "Merge main in", Why: "no remote"}})
+	if !strings.Contains(q, "work that hasn't been done rather than something to check, write "+cannotCheck) {
+		t.Fatal(q)
+	}
+}

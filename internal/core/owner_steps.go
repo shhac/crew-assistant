@@ -307,6 +307,17 @@ func (s *Service) MakeOwnerStep(ctx context.Context, taskID, decisionID string) 
 			return s.applyEdit(v, t, TaskEdit{By: FromOwner, Kind: FromOwner, After: after, Settled: settled}, &out)
 		}
 		t.SettleUnreachable(d.OwnerStep.Criterion)
+		// What the owner took on may be all a checker asked for. It says so
+		// itself, on the same draft, before the implementer gets a round for
+		// work that is no longer the team's.
+		if n := len(t.Revisions); n > 0 {
+			for i := range t.Verdicts {
+				if c := &t.Verdicts[i]; c.Revision == n && c.Outcome == VerdictRevise && !c.Answered && !c.Outside {
+					c.Answered = true
+					t.Status, t.Detail = TaskReviewing, "Checking again without the owner step"
+				}
+			}
+		}
 		derive(v, t)
 		out = *t
 		return nil
