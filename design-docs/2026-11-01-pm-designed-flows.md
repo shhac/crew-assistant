@@ -223,3 +223,16 @@ engine, each to settle before the evaluator takes over a transition:
    (`stage.go` `Place`). Flow position and capacity stay separate in 1b.
 10. **The board shows the checks batch in sequence** although its checks run
     together; the flow expresses that as a rule over the batch.
+
+## Step 1b, as it lands
+
+- **The board's columns (2026-12-23).** A task's column is the one its flow
+  puts it in (`stage.go` `stageOf` reads `Flow.Place`). The engine keeps only
+  the columns no flow places: delivery's, the owner's decisions about
+  delivery, and a question no one is recorded as asking (finding 8). The
+  shadow no longer compares columns, since there is one answer. Before it
+  moved, the evaluator agreed with the engine on every work test and on all
+  230 tasks of the owner's own state. Stage capacity (`Place`, finding 9) is
+  unchanged.
+- Next: admission to research and design, then the checks batch. Finding 7
+  must be settled before the checks batch moves.

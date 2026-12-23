@@ -149,36 +149,21 @@ func deriveWith(v *Snapshot, t *Task, index map[string][]string) {
 	}
 }
 
+// stageOf is the board column of t: the one its flow puts it in. Delivery
+// and the owner's decisions about it keep columns of their own, which no
+// flow places.
 func stageOf(v *Snapshot, t Task) string {
+	if at := TaskFlow(v, t).Place(v, t); at.Column != "" {
+		return at.Column
+	}
 	switch t.Status {
-	case TaskQueued:
-		return StageTodo
-	case TaskTriage:
-		return StageTriage
-	case TaskResearching:
-		return StageResearching
-	case TaskDesigning:
-		return StageDesigning
 	case TaskWriting:
-		if t.Proposal != nil && t.Proposal.Answering {
-			return StagePROpen
-		}
-		return StageImplementing
-	case TaskReviewing, TaskDeciding:
-		// A pull request whose latest draft is pushed is past its checks:
-		// it is being decided whether it merges.
-		if t.Status == TaskDeciding && t.PROpen() && len(t.Revisions) > 0 && t.Proposal.Pushed == t.Revisions[len(t.Revisions)-1].Ref {
-			return landingStage(t)
-		}
-		return checkStage(v, t)
+		// Only a task answering its pull request writes outside its flow.
+		return StagePROpen
+	case TaskDeciding, TaskLanding, TaskAwaiting:
+		return landingStage(t)
 	case TaskWaiting:
 		return waitingStage(v, t)
-	case TaskLanding, TaskAwaiting:
-		return landingStage(t)
-	case TaskDelivered, TaskLanded:
-		return StageDone
-	case TaskStopped:
-		return StageStopped
 	}
 	return StageTodo
 }
@@ -256,22 +241,6 @@ func (t Task) nextChecker(briefVersion int) (Role, bool) {
 	return Role{}, false
 }
 
-// checkStage is the column of whoever checks next: reviewing, then QA if the
-// team has it, and the last check's column once every checker has judged.
-func checkStage(v *Snapshot, t Task) string {
-	if len(t.Revisions) == 0 {
-		return StageImplementing
-	}
-	next, ok := t.nextChecker(briefVersion(v, t))
-	switch {
-	case !ok:
-		return lastCheck(t)
-	case next.Holds(RoleQA):
-		return StageQA
-	}
-	return StageReviewing
-}
-
 func briefVersion(v *Snapshot, t Task) int {
 	if p := project(v, t.ProjectID); p != nil {
 		return p.Brief.Version
@@ -308,11 +277,10 @@ func passedStage(t Task) string {
 	return landingStage(t)
 }
 
-// waitingStage keeps a task that needs the owner in the column it stopped
-// in: approval is the last step before landing; a question stays with
-// whoever asked it, a design question with the step that asked for design
-// input, since the answer goes back there; a failure with the step that
-// failed.
+// waitingStage is the column of a task that needs the owner where its flow
+// places none: approval is the last step before landing; a failure in
+// delivery stays with delivery; and a question no one is recorded as asking
+// stays with whoever could have asked it.
 func waitingStage(v *Snapshot, t Task) string {
 	var kind string
 	if d := decision(v, t.DecisionID); d != nil {
@@ -327,28 +295,11 @@ func waitingStage(v *Snapshot, t Task) string {
 		}
 		return StageReady
 	case DecisionFailure:
-		if t.ResumeStatus == "" || t.ResumeStatus == TaskWaiting {
-			return StageImplementing
-		}
 		resumed := t
 		resumed.Status = t.ResumeStatus
 		return stageOf(v, resumed)
 	case DecisionQuestion:
-		// A design question stays with the step that asked for design input.
-		if r := t.DesignDecision(t.DecisionID); r != nil {
-			return stageOf(v, Task{Status: r.Step})
-		}
-		// A question stays with whoever asked it, where that is recorded.
-		if a := t.Asker; a != nil && a.Decision == t.DecisionID {
-			if a.Step == TaskResearching {
-				return StageResearching
-			}
-			if r, ok := t.Role(a.From); ok && r.Holds(RoleQA) {
-				return StageQA
-			}
-			return StageReviewing
-		}
-		// Otherwise, before anything is written, only the researcher asks.
+		// Before anything is written, only the researcher asks.
 		if len(t.Revisions) == 0 {
 			return StageResearching
 		}

@@ -16,8 +16,6 @@ const (
 	// FlowAskedFrom is a task asked into a stage from one its flow does not
 	// allow it to be asked from.
 	FlowAskedFrom = "asked_from"
-	// FlowColumn is a board column other than the flow's.
-	FlowColumn = "column"
 	// FlowDue is a set of checks still due other than the loop's.
 	FlowDue = "due"
 )
@@ -66,12 +64,6 @@ func compareFlow(v *Snapshot, t Task) []FlowDisagreement {
 		if at.Returns == "" || !slices.Contains(stage.AskedFrom, at.Returns) {
 			differ(FlowAskedFrom, at.Stage+" from "+at.Returns, asked)
 		}
-	}
-	// Engine's column is the one the status puts the task in, before a full
-	// next column keeps it where it was: that hold is the board's capacity,
-	// not where the flow has the task.
-	if engine := stageOf(v, t); at.Column != "" && at.Column != engine {
-		differ(FlowColumn, at.Column, engine)
 	}
 	if len(t.Revisions) > 0 {
 		flow, engine := dueKeys(at.Due), outstandingCheckers(v, t)
