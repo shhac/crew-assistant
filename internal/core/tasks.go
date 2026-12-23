@@ -40,6 +40,8 @@ type Task struct {
 	// before starting, and LookedAt when that look ended; see stale_look.go.
 	StaleLook bool       `json:"stale_look,omitempty"`
 	LookedAt  *time.Time `json:"looked_at,omitempty"`
+	// QueuedAt is when the task last joined the to-do list from triage.
+	QueuedAt *time.Time `json:"queued_at,omitempty"`
 	// Stage is where the task sits on its project's board, derived from the
 	// rest of the record; see stage.go.
 	Stage string `json:"stage,omitempty"`

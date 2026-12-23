@@ -167,3 +167,41 @@ func TestThePMNeverClosesWhatOtherWorkWaitsOnItself(t *testing.T) {
 		t.Fatalf("task %s, decision %q", waiting.Status, waiting.DecisionID)
 	}
 }
+
+func TestTimeInTriageDoesNotCountAsWaitingInTheQueue(t *testing.T) {
+	s, _ := fixture(t)
+	start := time.Now().UTC()
+	s.now = func() time.Time { return start }
+	p := pmProject(t, s)
+	asked, err := s.QueueTask(testContext, p.ID, TaskInput{Objective: "Add search"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return start.Add(StaleAfter + time.Hour) }
+	if _, err := s.ApplyPM(testContext, p.ID, PMAnswer{Triage: []TriageRelease{{Task: asked.ID, To: TriageToResearch}}}); err != nil {
+		t.Fatal(err)
+	}
+	if started, found, err := s.NextTask(testContext); err != nil || !found || started.ID != asked.ID {
+		t.Fatalf("started %+v %v: %v", started.ID, found, err)
+	}
+}
+
+func TestAProposalToCloseFromAPMNoLongerOnTheTeamSendsTheTaskOn(t *testing.T) {
+	s, p, queued := waited(t, 2*StaleAfter)
+	on := true
+	if err := s.SetPMPolicy(testContext, "project", p.ID, PolicyCloseStale, &on, 0, FromOwner); err != nil {
+		t.Fatal(err)
+	}
+	s.NextTask(testContext)
+	playbook := *p.Playbook
+	playbook.Roles = slices.DeleteFunc(slices.Clone(playbook.Roles), func(r Role) bool { return r.Holds(RolePM) })
+	if _, err := s.SetPlaybook(testContext, p.ID, playbook); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyPM(testContext, p.ID, PMAnswer{Triage: []TriageRelease{{Task: queued.ID, To: TriageToClose, Reason: "Search already shipped."}}}); err != nil {
+		t.Fatal(err)
+	}
+	if after := taskNow(t, s, queued.ID); after.Status != TaskQueued || after.DecisionID != "" || after.LookedAt == nil {
+		t.Fatalf("task %s, decision %q, looked %v", after.Status, after.DecisionID, after.LookedAt)
+	}
+}

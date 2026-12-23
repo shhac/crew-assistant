@@ -462,7 +462,7 @@ func TestThePMIsToldWhatHappenedSinceATaskBackWithItWasQueued(t *testing.T) {
 		},
 		Decisions: []core.Decision{{ID: "d", ProjectID: "p", Title: "Drop the old index?", Answer: "Yes", AnsweredBy: core.FromOwner, Status: core.DecisionResolved, ResolvedAt: &after}},
 	}
-	prompt := pmPromptWith(snap, p, []string{"abc1234 feat: add search"}, nil)
+	prompt := pmPromptWith(snap, p, staleSeen{commits: []string{"abc1234 feat: add search"}, now: queued.Add(72 * time.Hour)})
 	for _, want := range []string{"back with you: queued 3 days ago", "Since 2026-10-01", "finished done: Search box", "decided, Drop the old index?: Yes", "abc1234 feat: add search", `"to": "close"`, "never on a guess"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt lacks %q", want)
@@ -471,11 +471,11 @@ func TestThePMIsToldWhatHappenedSinceATaskBackWithItWasQueued(t *testing.T) {
 	if strings.Contains(prompt, "Footer") {
 		t.Error("the prompt lists work finished before the task was queued")
 	}
-	if unread := pmPromptWith(snap, p, nil, errors.New("offline")); !strings.Contains(unread, "the commits since could not be read") {
+	if unread := pmPromptWith(snap, p, staleSeen{err: errors.New("offline")}); !strings.Contains(unread, "the commits since could not be read") {
 		t.Error("the prompt does not say the commits could not be read")
 	}
 	snap.Tasks[0].StaleLook = false
-	if plain := pmPromptWith(snap, p, nil, nil); strings.Contains(plain, "back with you: queued") || strings.Contains(plain, "never on a guess") {
+	if plain := pmPromptWith(snap, p, staleSeen{}); strings.Contains(plain, "back with you: queued") || strings.Contains(plain, "never on a guess") {
 		t.Error("a task in ordinary triage is offered closing")
 	}
 	answer, _, err := parsePM(`{"triage": [{"task": "old", "to": "close", "reason": " Shipped. ", "evidence": ["abc1234 feat: add search"]}]}`)

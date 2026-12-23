@@ -73,45 +73,13 @@ func (s *Service) CloseDuplicate(ctx context.Context, projectID, taskID, duplica
 					return fmt.Errorf("this task has decision history: %w", ErrConflict)
 				}
 			}
-			for _, m := range t.LinkedBy {
-				if overrules(m.By) {
-					return fmt.Errorf("an owner link overrides this policy: %w", ErrConflict)
-				}
-			}
-			for _, b := range t.Blockers {
-				if b.ClearedAt == nil && overrules(b.By) {
-					return fmt.Errorf("an owner hold overrides this policy: %w", ErrConflict)
-				}
-			}
-			for _, q := range v.Tasks {
-				// A carrier must stay open even when the requests it carries are
-				// already stopped. Otherwise closing the carrier would create a chain.
-				if q.DuplicateOf == t.ID {
-					return fmt.Errorf("this task carries another duplicate request; keep its work open: %w", ErrConflict)
-				}
-				if q.Finished() || q.ID == t.ID {
-					continue
-				}
-				waits := slices.Contains(q.DependsOn, t.ID) || q.StacksOn == t.ID
-				for _, b := range q.Blockers {
-					waits = waits || (b.Task == t.ID && b.ClearedAt == nil)
-				}
-				if waits {
-					return fmt.Errorf("unfinished task %s waits on this task: %w", q.Label(), ErrConflict)
-				}
+			if err := restsOnTask(v, t); err != nil {
+				return err
 			}
 			if riskyLoopText(t.Objective + " " + strings.Join(t.Criteria, " ") + " " + target.Objective + " " + strings.Join(target.Criteria, " ") + " " + reason) {
 				return fmt.Errorf("P1, security, data loss or irreversible work stays with the owner: %w", ErrConflict)
 			}
-			index := 0
-			for _, q := range v.Tasks {
-				if q.ID == t.ID {
-					break
-				}
-				if q.ProjectID == projectID && q.Status == TaskQueued {
-					index++
-				}
-			}
+			index := queuedIndex(v, t)
 			now := s.now().UTC()
 			out = PMAction{ID: uid(), Policy: "close_duplicate", Key: key, By: by, Reason: strings.TrimSpace(reason), Status: "performed", At: now, Evidence: []LoopSource{{Kind: "task", ID: t.ID, At: t.UpdatedAt, Text: "Never-started queued duplicate"}, {Kind: "task", ID: target.ID, At: target.UpdatedAt, Text: target.Objective}}, Effects: PMEffects{DuplicateOf: target.ID, DuplicateLabel: pmTaskLabel(target), PriorStatus: t.Status, PriorDetail: t.Detail, PriorIndex: index, PriorTextVersion: t.TextVersion}}
 			t.DuplicateOf = target.ID

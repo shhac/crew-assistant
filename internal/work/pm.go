@@ -87,8 +87,9 @@ func (lp *Loop) pmTurn(ctx context.Context, projectID string, seat core.Role) er
 	if err != nil {
 		return err
 	}
-	commits, commitsErr := lp.commitsSinceStale(ctx, snap, p)
-	base := pmPromptWith(snap, p, commits, commitsErr)
+	seen := staleSeen{now: lp.now()}
+	seen.commits, seen.err = lp.commitsSinceStale(ctx, snap, p)
+	base := pmPromptWith(snap, p, seen)
 	var releaseSeen core.ReleaseContext
 	if p.Playbook != nil && p.Playbook.Release != nil {
 		releaseSeen, err = lp.releaseContext(ctx, p)
@@ -195,12 +196,42 @@ func pmToldText(snap core.Snapshot, p core.Project) string {
 // pmPrompt is everything the PM needs to order the list: the brief, every
 // unfinished task with its plan and what it waits for, and who set the order.
 func pmPrompt(snap core.Snapshot, p core.Project) string {
-	return pmPromptWith(snap, p, nil, nil)
+	return pmPromptWith(snap, p, staleSeen{})
 }
 
-// pmPromptWith is the PM's prompt with the commits since the oldest task
-// back with it was queued, or why they could not be read.
-func pmPromptWith(snap core.Snapshot, p core.Project, commits []string, commitsErr error) string {
+// staleSeen is what was read for the tasks back with the PM for having
+// waited: the commits since the oldest was queued, or why they could not
+// be read, and the time, which says how long each waited.
+type staleSeen struct {
+	commits []string
+	err     error
+	now     time.Time
+}
+
+// staleSince is when the oldest task the PM is to look at again was
+// queued: none that waits for room, or on the owner's answer about closing.
+func staleSince(snap core.Snapshot, p core.Project) (time.Time, bool) {
+	var since time.Time
+	for _, t := range snap.Tasks {
+		if t.ProjectID != p.ID || t.Status != core.TaskTriage || !t.StaleLook || t.SentOn || closing(snap, t) {
+			continue
+		}
+		if q := t.QueuedSince(); since.IsZero() || q.Before(since) {
+			since = q
+		}
+	}
+	return since, !since.IsZero()
+}
+
+// closing reports a task whose closing the owner is deciding.
+func closing(snap core.Snapshot, t core.Task) bool {
+	d, ok := findDecision(snap, t.DecisionID)
+	return ok && d.Kind == core.DecisionStaleClose && d.Status == core.DecisionOpen
+}
+
+// pmPromptWith is the PM's prompt with what was read for the tasks back
+// with it.
+func pmPromptWith(snap core.Snapshot, p core.Project, seen staleSeen) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You keep the to-do list for the project %s. Goal: %s\n", p.Title, p.Brief.Goal)
 	b.WriteString(pmTeamLine(p))
@@ -218,12 +249,12 @@ The order is yours to set directly. Never ask the owner to approve or confirm an
 	b.WriteString(pmToldText(snap, p))
 	b.WriteString(pmStackText(p))
 	pmTasks(&b, snap, p)
-	if pmTriage(&b, snap, p) {
+	if pmTriage(&b, snap, p, seen.now) {
 		b.WriteString(`
 Tasks in triage are new work from the owner or the assistant, waiting for you before the team takes them. For each one: tidy its title and requirements with edit_task so ` + firstSeat(p) + ` starts from a clear ask, and link it with link_tasks where it depends on or relates to other work. Then send it on to the team, "to": "research", which sends it towards the to-do list, where the order below may place it; or, only when you cannot shape it without the owner, keep it in triage and ask them, "to": "owner", with the question. If To do is full, a task sent on waits for room in Triage and its id is ignored in the order until it joins the queue. A task left out stays in triage until you next look.
 `)
 	}
-	if pmStale(&b, snap, p, commits, commitsErr) {
+	if pmStale(&b, snap, p, seen) {
 		b.WriteString(`
 A task marked "back with you" waited over a day in the queue and was about to start. Before the team spends time on it, check it is still worth doing, against what finished, what the owner decided and what was committed since. Keep it, "to": "research", tidying it first with edit_task if what it names has changed; or, when the work is already done or something since has overtaken it, propose closing it: "to": "close", with "reason" in one or two plain sentences and "evidence" naming the tasks, decisions or commits above that show it. Close only on evidence listed here, never on a guess; when unsure, keep it. Each task gets this look once.
 `)
@@ -345,7 +376,7 @@ func stackLines(p core.Project, t core.Task) []string {
 
 // pmTriage lists the tasks waiting in triage, with their requirements, and
 // reports whether there are any.
-func pmTriage(b *strings.Builder, snap core.Snapshot, p core.Project) bool {
+func pmTriage(b *strings.Builder, snap core.Snapshot, p core.Project, now time.Time) bool {
 	found := false
 	for _, t := range snap.Tasks {
 		if t.ProjectID != p.ID || t.Status != core.TaskTriage || t.SentOn {
@@ -371,19 +402,19 @@ func pmTriage(b *strings.Builder, snap core.Snapshot, p core.Project) bool {
 		if t.Answered {
 			b.WriteString("  the owner has answered your question about it\n")
 		}
-		if d, ok := findDecision(snap, t.DecisionID); t.StaleLook && ok && d.Kind == core.DecisionStaleClose && d.Status == core.DecisionOpen {
+		if t.StaleLook && closing(snap, t) {
 			b.WriteString("  the owner is deciding whether to close it; leave it out\n")
 		} else if t.StaleLook {
-			fmt.Fprintf(b, "  back with you: queued %s ago and about to start; check it is still worth doing\n", waited(t))
+			fmt.Fprintf(b, "  back with you: queued %s ago and about to start; check it is still worth doing\n", waited(t, now))
 		}
 	}
 	return found
 }
 
 // waited is how long ago a task was queued, in days.
-func waited(t core.Task) string {
-	days := int(t.UpdatedAt.Sub(t.CreatedAt).Hours() / 24)
-	if days <= 1 {
+func waited(t core.Task, now time.Time) string {
+	days := int(now.Sub(t.QueuedSince()).Hours() / 24)
+	if now.IsZero() || days <= 1 {
 		return "over a day"
 	}
 	return fmt.Sprintf("%d days", days)
@@ -392,14 +423,9 @@ func waited(t core.Task) string {
 // pmStale tells the PM what it needs to judge the tasks back with it for
 // having waited: what landed and what the owner decided since the oldest of
 // them was queued. It reports whether there are any.
-func pmStale(b *strings.Builder, snap core.Snapshot, p core.Project, commits []string, commitsErr error) bool {
-	var since time.Time
-	for _, t := range snap.Tasks {
-		if t.ProjectID == p.ID && t.Status == core.TaskTriage && t.StaleLook && (since.IsZero() || t.CreatedAt.Before(since)) {
-			since = t.CreatedAt
-		}
-	}
-	if since.IsZero() {
+func pmStale(b *strings.Builder, snap core.Snapshot, p core.Project, seen staleSeen) bool {
+	since, ok := staleSince(snap, p)
+	if !ok {
 		return false
 	}
 	fmt.Fprintf(b, "\nSince %s, when the oldest task back with you was queued:\n", since.UTC().Format("2006-01-02"))
@@ -417,11 +443,11 @@ func pmStale(b *strings.Builder, snap core.Snapshot, p core.Project, commits []s
 		}
 	}
 	switch {
-	case commitsErr != nil:
+	case seen.err != nil:
 		b.WriteString("- the commits since could not be read\n")
-	case len(commits) > 0:
+	case len(seen.commits) > 0:
 		b.WriteString("Commits on the project's branch since, newest first:\n")
-		for _, c := range commits {
+		for _, c := range seen.commits {
 			fmt.Fprintf(b, "- %s\n", text.Clip(c, 160))
 		}
 	case !listed:
@@ -483,7 +509,7 @@ func (lp *Loop) AskPM(ctx context.Context, projectID, question string) (answer s
 	var b strings.Builder
 	fmt.Fprintf(&b, "You keep the to-do list for the project %s. Goal: %s\n", p.Title, p.Brief.Goal)
 	pmTasks(&b, snap, p)
-	pmTriage(&b, snap, p)
+	pmTriage(&b, snap, p, lp.now())
 	fmt.Fprintf(&b, "\nThe owner's assistant asks you:\n\n%s\n\nAnswer in a few plain sentences from what you know of the list. You change nothing by answering; say what you would change, if anything, and why.", question)
 	spec := lp.baseSpec(seat, dir, b.String())
 	spec.ProjectID, spec.Role = p.ID, core.RolePM
@@ -574,13 +600,8 @@ func parsePM(reply string) (core.PMAnswer, []string, error) {
 // oldest task back with the PM was queued; none where no task is, or the
 // project's medium keeps no commits.
 func (lp *Loop) commitsSinceStale(ctx context.Context, snap core.Snapshot, p core.Project) ([]string, error) {
-	var since time.Time
-	for _, t := range snap.Tasks {
-		if t.ProjectID == p.ID && t.Status == core.TaskTriage && t.StaleLook && (since.IsZero() || t.CreatedAt.Before(since)) {
-			since = t.CreatedAt
-		}
-	}
-	if since.IsZero() || p.Playbook == nil || p.Playbook.Medium != core.MediumGit {
+	since, ok := staleSince(snap, p)
+	if !ok || p.Playbook == nil || p.Playbook.Medium != core.MediumGit {
 		return nil, nil
 	}
 	m, err := lp.gitMediumFor(ctx, p, p.Playbook)

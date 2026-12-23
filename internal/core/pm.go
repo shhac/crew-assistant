@@ -194,6 +194,7 @@ func release(v *Snapshot, t *Task, now time.Time) {
 	}
 	t.SentOn, t.Waiting = false, nil
 	looked(t, now)
+	t.QueuedAt = &now
 	t.Detail = ""
 	t.Status, t.DecisionID, t.UpdatedAt = TaskQueued, "", now
 	derive(v, t)

@@ -138,7 +138,7 @@ func (lp *Loop) pmChatTurn(ctx context.Context, projectID string, m core.PMChatM
 	b.WriteString(pmToldText(snap, p))
 	b.WriteString(pmTeamLine(p))
 	pmTasks(&b, snap, p)
-	pmTriage(&b, snap, p)
+	pmTriage(&b, snap, p, lp.now())
 	b.WriteString("\nRecent project conversation:\n" + pmChatHistory(snap, p.ID, m.ID, 20))
 	fmt.Fprintf(&b, "\nThe owner asks:\n%s\n\nReply in plain words about this project. You may tidy tasks, link them, queue siblings, add notes and order the queued list with order_tasks. You may use close_duplicate, when offered, to close never-started queued duplicates of a named existing task. Do not build, direct, stop started work or land work. Do not send triage tasks on; your next look handles that. Explain what you changed and why. This conversation is owner-initiated even when work is paused; your changes start no work while paused.", m.Text)
 	changes := &pmChatChanges{}

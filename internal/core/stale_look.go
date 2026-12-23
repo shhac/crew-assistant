@@ -34,6 +34,15 @@ const (
 	ChoiceKeepStale  = "Keep it"
 )
 
+// QueuedSince is when the task joined the to-do list: when it left triage,
+// or, for one that never passed through triage, when it was asked for.
+func (t Task) QueuedSince() time.Time {
+	if t.QueuedAt != nil {
+		return *t.QueuedAt
+	}
+	return t.CreatedAt
+}
+
 // staleLookDue reports a queued task whose work never started, that has
 // waited over a day and that the PM has not looked at again. A team with no
 // PM starts it as it is.
@@ -41,8 +50,9 @@ func staleLookDue(p *Project, t Task, now time.Time) bool {
 	if _, ok := p.PMSeat(); !ok {
 		return false
 	}
+	since := t.QueuedSince()
 	return t.Status == TaskQueued && t.LookedAt == nil && t.StartedAt.IsZero() && len(t.Revisions) == 0 &&
-		!t.CreatedAt.IsZero() && now.Sub(t.CreatedAt) > StaleAfter
+		!since.IsZero() && now.Sub(since) > StaleAfter
 }
 
 // lookAgain takes a task that waited out of the queue for the PM's look,
@@ -75,43 +85,19 @@ func proposeClose(v *Snapshot, p *Project, t *Task, r TriageRelease, now time.Ti
 	if d := decision(v, t.DecisionID); d != nil && d.Status == DecisionOpen {
 		return ""
 	}
-	pm, _ := p.PMSeat()
-	var evidence []string
-	for _, e := range r.Evidence {
-		if e = text.Clip(strings.TrimSpace(e), 300); e != "" && len(evidence) < 8 {
-			evidence = append(evidence, e)
-		}
+	pm, ok := p.PMSeat()
+	if !ok {
+		// The seat went while its turn ran: no one stands behind the proposal.
+		release(v, t, now)
+		return ""
 	}
-	if staleCloseRefused(v, t, reason) == nil {
-		var action PMAction
-		err := applyPMAction(v, t, PolicyCloseStale, "stale:"+t.ID, &action, func() error {
-			index := 0
-			for _, q := range v.Tasks {
-				if q.ID == t.ID {
-					break
-				}
-				if q.ProjectID == p.ID && q.Status == TaskQueued {
-					index++
-				}
-			}
-			action = PMAction{ID: uid(), By: pm.Name, Reason: reason, At: now, Effects: PMEffects{PriorStatus: TaskQueued, PriorIndex: index, PriorTextVersion: t.TextVersion}}
-			for _, e := range evidence {
-				action.Evidence = append(action.Evidence, LoopSource{Kind: "evidence", ID: t.ID, At: now, Text: e})
-			}
-			looked(t, now)
-			t.Status, t.Detail, t.UpdatedAt = TaskStopped, "Closed before it started: "+reason, now
-			action.Effects.ClosedDetail = t.Detail
-			t.Notes = append(t.Notes, Note{ID: uid(), By: pm.Name, Kind: RolePM, Text: staleContext(reason, evidence), At: now})
-			p.listChanged()
-			return nil
-		})
-		if err == nil {
-			return "Closed “" + t.Objective + "” before it started"
-		}
+	context := staleContext(reason, r.Evidence)
+	if closedByPM(v, p, t, pm.Name, reason, context, now) {
+		return "Closed “" + t.Objective + "” before it started"
 	}
 	d := Decision{ID: uid(), Kind: DecisionStaleClose, TaskID: t.ID, ProjectID: p.ID,
 		Title:          fmt.Sprintf("%s proposes closing “%s” before it starts", pm.Name, text.Clip(t.Objective, 120)),
-		Context:        staleContext(reason, evidence),
+		Context:        context,
 		Recommendation: ChoiceCloseStale, Choices: []string{ChoiceCloseStale, ChoiceKeepStale}, Status: DecisionOpen, CreatedAt: now}
 	v.Decisions = append(v.Decisions, d)
 	t.DecisionID, t.UpdatedAt = d.ID, now
@@ -121,16 +107,66 @@ func proposeClose(v *Snapshot, p *Project, t *Task, r TriageRelease, now time.Ti
 	return "Asked you whether to close “" + t.Objective + "”"
 }
 
-func staleContext(reason string, evidence []string) string {
-	if len(evidence) == 0 {
-		return reason
+// closedByPM closes t as the PM's own action where the owner's policy and
+// what rests on the task allow it, and reports whether it did. Everything
+// that could refuse is checked before anything changes.
+func closedByPM(v *Snapshot, p *Project, t *Task, pm, reason, context string, now time.Time) bool {
+	if restsOnTask(v, t) != nil || riskyLoopText(t.Objective+" "+strings.Join(t.Criteria, " ")+" "+reason) {
+		return false
 	}
-	return reason + "\n\nEvidence:\n- " + strings.Join(evidence, "\n- ")
+	var action PMAction
+	err := applyPMAction(v, t, PolicyCloseStale, "stale:"+t.ID, &action, func() error {
+		action = PMAction{ID: uid(), By: pm, Reason: reason, At: now, Evidence: []LoopSource{{Kind: "task", ID: t.ID, At: t.UpdatedAt, Text: context}},
+			Effects: PMEffects{PriorStatus: TaskQueued, PriorIndex: queuedIndex(v, t), PriorTextVersion: t.TextVersion}}
+		closeStale(v, p, t, pm, RolePM, reason, context, now)
+		action.Effects.ClosedDetail = t.Detail
+		return nil
+	})
+	return err == nil && t.Status == TaskStopped
 }
 
-// staleCloseRefused is why the PM may not close t itself, whatever the
-// policy: something of the owner's, or other unfinished work, rests on it.
-func staleCloseRefused(v *Snapshot, t *Task, reason string) error {
+// closeStale stops a task that waited, leaving why on it as a note.
+func closeStale(v *Snapshot, p *Project, t *Task, by, kind, reason, context string, now time.Time) {
+	looked(t, now)
+	t.Status, t.DecisionID, t.UpdatedAt = TaskStopped, "", now
+	t.Detail = "Closed before it started: " + reason
+	t.Notes = append(t.Notes, Note{ID: uid(), By: by, Kind: kind, Text: "Closed before it started. " + context, At: now})
+	p.listChanged()
+	derive(v, t)
+}
+
+// staleContext is the PM's reason with the evidence it named, at most
+// eight items.
+func staleContext(reason string, evidence []string) string {
+	var kept []string
+	for _, e := range evidence {
+		if e = text.Clip(strings.TrimSpace(e), 300); e != "" && len(kept) < 8 {
+			kept = append(kept, e)
+		}
+	}
+	if len(kept) == 0 {
+		return reason
+	}
+	return reason + "\n\nEvidence:\n- " + strings.Join(kept, "\n- ")
+}
+
+// queuedIndex is t's place among its project's queued tasks.
+func queuedIndex(v *Snapshot, t *Task) int {
+	index := 0
+	for _, q := range v.Tasks {
+		if q.ID == t.ID {
+			break
+		}
+		if q.ProjectID == t.ProjectID && q.Status == TaskQueued {
+			index++
+		}
+	}
+	return index
+}
+
+// restsOnTask is why the PM may not close t itself, whatever the policy:
+// something of the owner's, or other unfinished work, rests on it.
+func restsOnTask(v *Snapshot, t *Task) error {
 	for _, m := range t.LinkedBy {
 		if overrules(m.By) {
 			return fmt.Errorf("an owner link overrides this policy: %w", ErrConflict)
@@ -142,18 +178,21 @@ func staleCloseRefused(v *Snapshot, t *Task, reason string) error {
 		}
 	}
 	for _, q := range v.Tasks {
+		// A carrier must stay open even when the requests it carries are
+		// already stopped. Otherwise closing the carrier would create a chain.
 		if q.DuplicateOf == t.ID {
-			return fmt.Errorf("this task carries a duplicate request: %w", ErrConflict)
+			return fmt.Errorf("this task carries another duplicate request; keep its work open: %w", ErrConflict)
 		}
 		if q.Finished() || q.ID == t.ID {
 			continue
 		}
-		if slices.Contains(q.DependsOn, t.ID) || q.StacksOn == t.ID || slices.ContainsFunc(q.Blockers, func(b Blocker) bool { return b.Task == t.ID && b.ClearedAt == nil }) {
+		waits := slices.Contains(q.DependsOn, t.ID) || q.StacksOn == t.ID
+		for _, b := range q.Blockers {
+			waits = waits || (b.Task == t.ID && b.ClearedAt == nil)
+		}
+		if waits {
 			return fmt.Errorf("unfinished task %s waits on this task: %w", q.Label(), ErrConflict)
 		}
-	}
-	if riskyLoopText(t.Objective + " " + strings.Join(t.Criteria, " ") + " " + reason) {
-		return fmt.Errorf("P1, security, data loss or irreversible work stays with the owner: %w", ErrConflict)
 	}
 	return nil
 }
@@ -162,16 +201,19 @@ func staleCloseRefused(v *Snapshot, t *Task, reason string) error {
 // effect: the task closes only on that choice, and any other answer sends
 // it on to start, with the owner's own words kept on it as a note.
 func resolveStaleClose(v *Snapshot, d *Decision, closes bool, words string, now time.Time) {
-	t := task(v, d.TaskID)
-	if t == nil || t.Status != TaskTriage || !t.StaleLook {
+	t, p := task(v, d.TaskID), project(v, d.ProjectID)
+	if t == nil || p == nil || t.Status != TaskTriage || !t.StaleLook {
 		return
 	}
 	t.DecisionID = ""
 	if closes {
-		looked(t, now)
-		t.Status, t.Detail, t.UpdatedAt = TaskStopped, "Closed before it started: "+text.Clip(d.Context, 300), now
+		reason, _, _ := strings.Cut(d.Context, "\n")
+		by := "The PM"
+		if pm, ok := p.PMSeat(); ok {
+			by = pm.Name
+		}
+		closeStale(v, p, t, by, RolePM, reason, d.Context, now)
 		recordTask(v, now, t, "task.stopped", "Closed before it started, as you agreed: "+t.Objective)
-		derive(v, t)
 		return
 	}
 	if words = strings.TrimSpace(words); words != "" {
