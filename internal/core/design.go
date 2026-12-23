@@ -174,15 +174,16 @@ func (s *Service) AskDesign(ctx context.Context, taskID string, ask DesignAsk, e
 		if ask.Expected != nil && (!sameAssetRecord(*t, *ask.Expected) || t.Status != ask.Expected.Status) {
 			return ErrConflict
 		}
-		if t.Status != TaskResearching && t.Status != TaskWriting {
+		designer, ok := t.Designer()
+		if !ok {
+			return errors.New("this task's team has no designer")
+		}
+		flow := TaskFlow(v, *t)
+		if _, asks := flow.Asked(FlowOnCall, flow.stageFor(t.Status)); !asks {
 			return fmt.Errorf("the task is no longer researching or being written: %w", ErrConflict)
 		}
 		if ask.Assets != nil && t.Status != TaskWriting {
 			return errors.New("only the writing step can request production assets")
-		}
-		designer, ok := t.Designer()
-		if !ok {
-			return errors.New("this task's team has no designer")
 		}
 		for _, seat := range t.RolesOf(RoleDesigner) {
 			if seat.Name == ask.For {

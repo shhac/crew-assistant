@@ -696,8 +696,8 @@ func startQueued(v *Snapshot, p *Project, busy map[string]busyWork, admit Admit,
 			break
 		}
 		status, stage := TaskWriting, StageImplementing
-		if slices.ContainsFunc(p.Playbook.Roles, func(r Role) bool { return r.Holds(RoleResearcher) }) && t.Plan == nil {
-			status, stage = TaskResearching, StageResearching
+		if entry, ok := ProjectFlow(p).Entry(*t); ok {
+			status, stage = entry.Status(), entry.Column()
 		}
 		if wait := stages.room(v, p.ID, "", stage); wait != nil {
 			waits[t.ID] = wait

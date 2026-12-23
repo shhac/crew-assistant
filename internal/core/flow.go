@@ -7,10 +7,12 @@ import (
 
 // A flow is the stages a task works through between leaving the to-do list
 // and asking to land: data with a small fixed schema whose meaning Go owns,
-// as design-docs/2026-11-01-pm-designed-flows.md describes. Nothing reads a
-// flow to decide anything yet. DefaultFlow describes what the loop already
-// does, and Place reads a task's record against it, so the two can be
-// compared before any of the loop's transitions move over to flows.
+// as design-docs/2026-11-01-pm-designed-flows.md describes. The loop's
+// transitions move over to flows one family at a time: a task's board column,
+// the stage it starts in and the stages a turn may ask out of order are read
+// from its flow. DefaultFlow describes the rest of what the loop does, and
+// Place reads a task's record against it, so the two can be compared before
+// the next family moves.
 
 // Kinds of flow stage.
 const (
@@ -69,7 +71,7 @@ type FlowStage struct {
 	// asked.
 	AskedFrom []string `json:"asked_from,omitempty"`
 	// Enter and Skip are conditions, each a list of facts that must all
-	// hold. Today's flows have none.
+	// hold. An empty Enter always holds and an empty Skip never does.
 	Enter []FlowFact `json:"enter,omitempty"`
 	Skip  []FlowFact `json:"skip,omitempty"`
 }
@@ -91,6 +93,52 @@ type FlowCheck struct {
 type FlowFact struct {
 	Name string   `json:"name"`
 	Args []string `json:"args,omitempty"`
+}
+
+// FactHasPlan holds once the task has a plan, however it came by one.
+const FactHasPlan = "has_plan"
+
+// holds reports whether every fact holds of t. A fact outside the
+// vocabulary never does.
+func holds(facts []FlowFact, t Task) bool {
+	for _, f := range facts {
+		switch f.Name {
+		case FactHasPlan:
+			if t.Plan == nil {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// Status is the task status a turn of the stage works in.
+func (s FlowStage) Status() string {
+	switch s.Kind {
+	case FlowAdvise:
+		return TaskResearching
+	case FlowOnCall:
+		return TaskDesigning
+	case FlowChecks:
+		return TaskReviewing
+	}
+	return TaskWriting
+}
+
+// Column is the board column of a task a turn of the stage is working; a
+// checks stage's depends on which of its checks are due.
+func (s FlowStage) Column() string {
+	switch s.Kind {
+	case FlowAdvise:
+		return StageResearching
+	case FlowOnCall:
+		return StageDesigning
+	case FlowChecks:
+		return StageReviewing
+	}
+	return StageImplementing
 }
 
 // DefaultFlow is the flow the loop works a team through today: research if
@@ -118,7 +166,11 @@ func DefaultFlow(medium string, roles []Role) Flow {
 	var stages []FlowStage
 	researches := len(team.RolesOf(RoleResearcher)) > 0
 	if researches {
-		stages = append(stages, FlowStage{ID: FlowStageResearch, Name: "Research", Kind: FlowAdvise, Role: RoleResearcher, AskedFrom: []string{FlowStageChecks}})
+		stages = append(stages, FlowStage{
+			ID: FlowStageResearch, Name: "Research", Kind: FlowAdvise, Role: RoleResearcher,
+			AskedFrom: []string{FlowStageChecks},
+			Skip:      []FlowFact{{Name: FactHasPlan}},
+		})
 	}
 	if len(team.RolesOf(RoleDesigner)) > 0 {
 		design := FlowStage{ID: FlowStageDesign, Name: "Design", Kind: FlowOnCall, Role: RoleDesigner}
@@ -147,6 +199,37 @@ func TaskFlow(v *Snapshot, t Task) Flow {
 		medium = playbook.Medium
 	}
 	return DefaultFlow(medium, roles)
+}
+
+// ProjectFlow is the flow a task starting in p now would work through.
+func ProjectFlow(p *Project) Flow {
+	if p == nil || p.Playbook == nil {
+		return DefaultFlow("", nil)
+	}
+	return DefaultFlow(p.Playbook.Medium, p.Playbook.Roles)
+}
+
+// Entry is the stage t starts in: the first, in order, that tasks pass
+// through, that t's record may enter and need not skip.
+func (f Flow) Entry(t Task) (FlowStage, bool) {
+	for _, s := range f.Stages {
+		if s.Kind == FlowOnCall || !holds(s.Enter, t) || (len(s.Skip) > 0 && holds(s.Skip, t)) {
+			continue
+		}
+		return s, true
+	}
+	return FlowStage{}, false
+}
+
+// Asked is the stage of a kind that a turn in the stage from may send a
+// task to out of order.
+func (f Flow) Asked(kind, from string) (FlowStage, bool) {
+	for _, s := range f.Stages {
+		if s.Kind == kind && from != "" && slices.Contains(s.AskedFrom, from) {
+			return s, true
+		}
+	}
+	return FlowStage{}, false
 }
 
 // Stage is the flow's stage with this id.

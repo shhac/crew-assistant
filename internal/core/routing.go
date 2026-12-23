@@ -150,9 +150,11 @@ func (s *Service) AskResearch(ctx context.Context, taskID string, ask ResearchAs
 		}
 		now := s.now().UTC()
 		r := ResearchRequest{ID: uid(), From: ask.From, Round: t.Round, Revision: ask.Revision, Question: text.Clip(ask.Question, 4000), At: now}
-		researcher, ok := t.Researcher()
+		researcher, _ := t.Researcher()
+		flow := TaskFlow(v, *t)
+		_, asks := flow.Asked(FlowAdvise, flow.first(FlowChecks))
 		researchLimit := t.ResearchThisRound() >= ResearchLimit
-		atLimit := !ok || researchLimit
+		atLimit := !asks || researchLimit
 		// Include the request that reaches the limit in the owner's loop evidence.
 		t.Research = append(t.Research, r)
 		if atLimit {

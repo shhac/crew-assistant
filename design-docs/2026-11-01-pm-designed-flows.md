@@ -85,6 +85,7 @@ earlier stages report; there are no expressions, scripts or readings of prose.
 
 | Fact | True when |
 |---|---|
+| `has_plan` | the task has a plan (in use: the default research stage skips on it) |
 | `has_design` | the task has a current design |
 | `needs_design` | an advise stage reported `needs_design` |
 | `passed_before(stage)` | that stage was satisfied on an earlier revision |
@@ -234,5 +235,14 @@ engine, each to settle before the evaluator takes over a transition:
   moved, the evaluator agreed with the engine on every work test and on all
   230 tasks of the owner's own state. Stage capacity (`Place`, finding 9) is
   unchanged.
-- Next: admission to research and design, then the checks batch. Finding 7
-  must be settled before the checks batch moves.
+- **Admission to research and design (2026-12-23).** The stage a task starts
+  in is the one its flow has it enter (`Flow.Entry`, read by `startTask` and
+  `startQueued`), and a turn may ask for design or more research only from a
+  stage the flow names (`Flow.Asked`, read by `AskDesign` and `AskResearch`).
+  Finding 1 is settled with a fact: the default research stage has
+  `skip when has_plan`. Finding 2 stands as the default flows already had it.
+  A fact outside the vocabulary never holds, so a stage that must enter on
+  one is not entered and a stage that would skip on one is not skipped. The
+  shadow still compares where a recorded request was asked from, since that
+  is the record's, not derived.
+- Next: the checks batch. Finding 7 must be settled before it moves.

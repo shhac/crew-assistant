@@ -188,3 +188,47 @@ func TestTheShadowReportsARecordItsFlowHasNoPlaceFor(t *testing.T) {
 		t.Fatalf("disagreements %q, want %q", got, want)
 	}
 }
+
+func TestATaskEntersItsFlowAtTheFirstStageItNeedNotSkip(t *testing.T) {
+	designer := seat("Dee", RoleDesigner)
+	team := []Role{seat("Rhea", RoleResearcher), designer, seat("Imp", RoleImplementer), seat("Rev", RoleReviewer)}
+	alone := []Role{designer, seat("Imp", RoleImplementer), seat("Rev", RoleReviewer)}
+	for name, tc := range map[string]struct {
+		flow Flow
+		task Task
+		want string
+	}{
+		"with a researcher":       {DefaultFlow(MediumGit, team), Task{}, FlowStageResearch},
+		"already planned":         {DefaultFlow(MediumGit, team), Task{Plan: &Plan{}}, FlowStageImplement},
+		"no researcher":           {DefaultFlow(MediumGit, alone), Task{}, FlowStageImplement},
+		"documents, planned":      {DefaultFlow(MediumDocuments, team), Task{Plan: &Plan{}}, FlowStageWrite},
+		"a fact no one knows":     {Flow{Stages: []FlowStage{{ID: "a", Kind: FlowAdvise, Enter: []FlowFact{{Name: "moon"}}}, {ID: "b", Kind: FlowMake, Skip: []FlowFact{{Name: "moon"}}}}}, Task{}, "b"},
+		"an on-call stage first":  {Flow{Stages: []FlowStage{{ID: "d", Kind: FlowOnCall}, {ID: "m", Kind: FlowMake}}}, Task{}, "m"},
+		"nothing to pass through": {Flow{Stages: []FlowStage{{ID: "d", Kind: FlowOnCall}}}, Task{}, ""},
+	} {
+		if got, _ := tc.flow.Entry(tc.task); got.ID != tc.want {
+			t.Errorf("%s: enters %q, want %q", name, got.ID, tc.want)
+		}
+	}
+}
+
+func TestATurnAsksOutOfOrderOnlyWhereItsFlowAllows(t *testing.T) {
+	f := DefaultFlow(MediumGit, []Role{seat("Rhea", RoleResearcher), seat("Dee", RoleDesigner), seat("Imp", RoleImplementer), seat("Rev", RoleReviewer)})
+	for _, tc := range []struct {
+		kind, from, want string
+	}{
+		{FlowOnCall, FlowStageResearch, FlowStageDesign},
+		{FlowOnCall, FlowStageImplement, FlowStageDesign},
+		{FlowOnCall, FlowStageChecks, ""},
+		{FlowOnCall, "", ""},
+		{FlowAdvise, FlowStageChecks, FlowStageResearch},
+		{FlowAdvise, FlowStageImplement, ""},
+	} {
+		if got, _ := f.Asked(tc.kind, tc.from); got.ID != tc.want {
+			t.Errorf("%s from %q: %q, want %q", tc.kind, tc.from, got.ID, tc.want)
+		}
+	}
+	if _, ok := DefaultFlow(MediumGit, []Role{seat("Imp", RoleImplementer)}).Asked(FlowAdvise, FlowStageChecks); ok {
+		t.Error("a team with no researcher was asked for research")
+	}
+}

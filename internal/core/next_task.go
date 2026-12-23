@@ -38,15 +38,15 @@ func (s *Service) NextTask(ctx context.Context) (Task, bool, error) {
 }
 
 // startTask takes a queued task off the to-do list: it pins the playbook,
-// copies the roles with their members' learnings and starts round 1, with
-// the researcher if the team has one and the task has no plan yet.
+// copies the roles with their members' learnings and starts round 1 in the
+// stage its flow has it enter.
 func startTask(v *Snapshot, p *Project, t *Task, now time.Time) {
 	pinTeam(v, p, t)
 	t.MaxRounds = p.Playbook.MaxRounds
 	t.Round = 1
 	t.Status = TaskWriting
-	if _, researches := t.Researcher(); researches && t.Plan == nil {
-		t.Status = TaskResearching
+	if entry, ok := ProjectFlow(p).Entry(*t); ok {
+		t.Status = entry.Status()
 	}
 	t.Detail = ""
 	t.UpdatedAt = now
