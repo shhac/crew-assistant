@@ -18,7 +18,6 @@ import (
 // against the current brief on to deciding. The checks themselves each run
 // as a step of their own, side by side; see check.
 func (lp *Loop) review(ctx context.Context, p core.Project, t core.Task) error {
-	r := t.Revisions[len(t.Revisions)-1]
 	if t.FullCheckPending(p.Brief.Version) {
 		m, err := lp.mediumFor(ctx, p, taskPlaybook(p, t))
 		if err != nil {
@@ -36,10 +35,8 @@ func (lp *Loop) review(ctx context.Context, p core.Project, t core.Task) error {
 		}
 		return lp.validateAcceptedMerge(ctx, p, t, m)
 	}
-	for _, checker := range t.AcceptanceCheckers(p.Brief.Version) {
-		if !t.Judged(checker.Name, r.N, p.Brief.Version) {
-			return nil
-		}
+	if len(t.DueChecks(p.Brief.Version)) > 0 {
+		return nil
 	}
 	if t.AwaitingTeammate() {
 		return nil
@@ -290,12 +287,10 @@ func (lp *Loop) decide(ctx context.Context, p core.Project, t core.Task) error {
 			current = append(current, v)
 		}
 	}
-	for _, checker := range t.AcceptanceCheckers(p.Brief.Version) {
-		if !t.Judged(checker.Name, r.N, p.Brief.Version) {
-			// The brief or the task's requirements changed after some checks:
-			// judge again against them.
-			return lp.setStatus(ctx, t.ID, core.TaskReviewing, "Checking again against the updated brief or requirements")
-		}
+	if len(t.DueChecks(p.Brief.Version)) > 0 {
+		// The brief or the task's requirements changed after some checks:
+		// judge again against them.
+		return lp.setStatus(ctx, t.ID, core.TaskReviewing, "Checking again against the updated brief or requirements")
 	}
 	if t.FullCheckCurrent(p.Brief.Version) && t.FullCheck.Checked && t.FullCheck.Failure != "" {
 		finding := core.Verdict{Revision: r.N, Ref: r.Ref, BriefVersion: p.Brief.Version, TextVersion: t.TextVersion, Role: "Project check", Outcome: core.VerdictRevise, Summary: t.FullCheck.Failure}

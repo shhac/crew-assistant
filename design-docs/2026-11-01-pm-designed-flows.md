@@ -245,4 +245,19 @@ engine, each to settle before the evaluator takes over a transition:
   one is not entered and a stage that would skip on one is not skipped. The
   shadow still compares where a recorded request was asked from, since that
   is the record's, not derived.
-- Next: the checks batch. Finding 7 must be settled before it moves.
+- **The checks batch (2026-12-23).** Which checks a draft must satisfy, and
+  which its latest revision still needs, are the flow's (`Flow.Gating`,
+  `Flow.Due`, read through `Task.GatingChecks` and `Task.DueChecks`). The
+  review step, the scheduler's offer of checks, the next checker shown on the
+  board, stage capacity and the accepted-merge rules all read those two, so
+  the rule that an accepted draft needs only its checks by running again
+  (finding 5) is written once. Finding 7 is settled in favour of `Due`: it
+  is the one count of outstanding checks. `nextTakers` answers a different
+  question, whose turn may come next, and says in its own words that a due
+  check waits while the merge check is pending. The shadow no longer
+  compares due checks, since there is one answer.
+- **What 1b leaves with the engine.** Statuses are still what is stored and
+  what moves a task; the flow reads them. Carry-over of verdicts on a clean
+  catch-up (finding 4) still copies by role kind, and replacing it with
+  scopes is phase 3's. An empty checks stage still passes straight through
+  (finding 3), for `propose_flow` validation to decide in phase 5.

@@ -193,12 +193,10 @@ func (t Task) AcceptanceStands(brief int) bool {
 }
 
 func (t Task) AcceptanceCheckers(brief int) []Role {
-	if !t.AcceptanceStands(brief) {
-		return t.Checkers()
-	}
+	gating := t.GatingChecks(brief)
 	var out []Role
 	for _, r := range t.Checkers() {
-		if r.Holds(RoleQA) {
+		if hasCheck(gating, t.CheckerGroup(r.Name)) {
 			out = append(out, r)
 		}
 	}

@@ -232,3 +232,11 @@ func TestATurnAsksOutOfOrderOnlyWhereItsFlowAllows(t *testing.T) {
 		t.Error("a team with no researcher was asked for research")
 	}
 }
+
+func dueKeys(due []FlowCheck) []string {
+	out := []string{}
+	for _, c := range due {
+		out = append(out, c.ID)
+	}
+	return out
+}

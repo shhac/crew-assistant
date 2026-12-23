@@ -601,11 +601,9 @@ func offer(v *Snapshot, t *Task, busy map[string]busyWork, admit Admit, now time
 		var out []Scheduled
 		var waiting *Wait
 		pending := false
+		due := t.DueChecks(brief)
 		for _, g := range t.CheckerGroups() {
-			if t.AcceptanceStands(brief) && !g.Seats[0].Holds(RoleQA) {
-				continue
-			}
-			if t.Judged(g.Seats[0].Name, latest, brief) {
+			if !hasCheck(due, g.Key) {
 				continue
 			}
 			pending = true

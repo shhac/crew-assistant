@@ -60,7 +60,7 @@ func (m gitMedium) pushGitHub(ctx context.Context, ref, branch, lease string) er
 func (m gitMedium) url() string { return m.remote(m.playbook.Land.GitHub) }
 
 func (m gitMedium) workspace(t core.Task) string { return m.repo.Task(t.ID).Workspace() }
-func (m gitMedium) env(t core.Task) []string { return m.repo.Task(t.ID).Env() }
+func (m gitMedium) env(t core.Task) []string     { return m.repo.Task(t.ID).Env() }
 
 // readable is what the team may read outside its clone: what the
 // repository's own builds need, and the tool folders the owner granted.

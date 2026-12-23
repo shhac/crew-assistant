@@ -1,9 +1,6 @@
 package core
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // The flow runs in the shadow of the loop: each task's record is read
 // against its flow and compared with what the loop itself recorded, so any
@@ -16,8 +13,6 @@ const (
 	// FlowAskedFrom is a task asked into a stage from one its flow does not
 	// allow it to be asked from.
 	FlowAskedFrom = "asked_from"
-	// FlowDue is a set of checks still due other than the loop's.
-	FlowDue = "due"
 )
 
 // FlowDisagreement is one way a task's flow reads its record differently
@@ -65,12 +60,6 @@ func compareFlow(v *Snapshot, t Task) []FlowDisagreement {
 			differ(FlowAskedFrom, at.Stage+" from "+at.Returns, asked)
 		}
 	}
-	if len(t.Revisions) > 0 {
-		flow, engine := dueKeys(at.Due), outstandingCheckers(v, t)
-		if !slices.Equal(flow, engine) {
-			differ(FlowDue, strings.Join(flow, ","), strings.Join(engine, ","))
-		}
-	}
 	return out
 }
 
@@ -88,26 +77,4 @@ func askedFrom(t Task) string {
 		}
 	}
 	return ""
-}
-
-func dueKeys(due []FlowCheck) []string {
-	out := []string{}
-	for _, c := range due {
-		out = append(out, c.ID)
-	}
-	return out
-}
-
-// outstandingCheckers are the checker groups the loop still waits on for
-// t's latest revision, as its board and its review step count them.
-func outstandingCheckers(v *Snapshot, t Task) []string {
-	out := []string{}
-	brief := briefVersion(v, t)
-	latest := t.Revisions[len(t.Revisions)-1].N
-	for _, r := range t.AcceptanceCheckers(brief) {
-		if !t.Judged(r.Name, latest, brief) {
-			out = append(out, t.CheckerGroup(r.Name))
-		}
-	}
-	return out
 }

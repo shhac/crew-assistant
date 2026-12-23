@@ -295,31 +295,55 @@ func (f Flow) Place(v *Snapshot, t Task) FlowPlace {
 	return at
 }
 
-// Due are the gating checks t's latest revision still needs: each whose
-// seats have given no verdict on it that still counts. While the owner's
-// acceptance of a draft stands, only checks by running are due again: the
-// owner accepted the reading checks' findings, not what merging it with
-// later work does.
-func (f Flow) Due(t Task, brief int) []FlowCheck {
-	if len(t.Revisions) == 0 {
-		return nil
-	}
-	latest := t.Revisions[len(t.Revisions)-1].N
+// Gating are the checks a revision of t must satisfy before it lands. While
+// the owner's acceptance of a draft stands, only checks by running are
+// among them: the owner accepted the reading checks' findings, not what
+// merging the draft with later work does.
+func (f Flow) Gating(t Task, brief int) []FlowCheck {
 	accepted := t.AcceptanceStands(brief)
 	var out []FlowCheck
 	for _, s := range f.Stages {
 		for _, c := range s.Checks {
-			if !c.Gates || (accepted && c.Capability != CapabilityCheckByRunning) {
-				continue
-			}
-			if !slices.ContainsFunc(t.Verdicts, func(v Verdict) bool {
-				return v.Revision == latest && slices.Contains(c.Seats, v.Role) && t.Counts(v, brief)
-			}) {
+			if c.Gates && (!accepted || c.Capability == CapabilityCheckByRunning) {
 				out = append(out, c)
 			}
 		}
 	}
 	return out
+}
+
+// Due are the gating checks t's latest revision still needs: each whose
+// seats have given no verdict on it that still counts.
+func (f Flow) Due(t Task, brief int) []FlowCheck {
+	if len(t.Revisions) == 0 {
+		return nil
+	}
+	latest := t.Revisions[len(t.Revisions)-1].N
+	return slices.DeleteFunc(f.Gating(t, brief), func(c FlowCheck) bool {
+		return slices.ContainsFunc(t.Verdicts, func(v Verdict) bool {
+			return v.Revision == latest && slices.Contains(c.Seats, v.Role) && t.Counts(v, brief)
+		})
+	})
+}
+
+// Flow is the flow a started task works through: its pinned team's.
+func (t Task) Flow() Flow {
+	medium := ""
+	if t.Playbook != nil {
+		medium = t.Playbook.Medium
+	}
+	return DefaultFlow(medium, t.Roles)
+}
+
+// GatingChecks are the checks t's flow has a revision satisfy before it
+// lands, and DueChecks those its latest revision still needs. Every count
+// of the checkers a draft waits on reads one of the two.
+func (t Task) GatingChecks(brief int) []FlowCheck { return t.Flow().Gating(t, brief) }
+
+func (t Task) DueChecks(brief int) []FlowCheck { return t.Flow().Due(t, brief) }
+
+func hasCheck(checks []FlowCheck, id string) bool {
+	return slices.ContainsFunc(checks, func(c FlowCheck) bool { return c.ID == id })
 }
 
 // at is where the flow puts t were its status status.

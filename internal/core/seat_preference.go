@@ -204,11 +204,14 @@ func (t Task) nextTakers(brief int) []NextTaker {
 	if t.FullCheckPending(brief) {
 		return out
 	}
+	// A check an accepted draft still needs waits for its merge check, so it
+	// is due and yet no one's to take.
+	if t.MergeCheckPending(brief) {
+		return out
+	}
+	gating, due := t.GatingChecks(brief), t.DueChecks(brief)
 	for _, g := range t.CheckerGroups() {
-		if t.AcceptanceStands(brief) && (!g.Seats[0].Holds(RoleQA) || t.MergeCheckPending(brief)) {
-			continue
-		}
-		if t.Status == TaskReviewing && len(t.Revisions) > 0 && t.Judged(g.Seats[0].Name, t.Revisions[len(t.Revisions)-1].N, brief) {
+		if !hasCheck(gating, g.Key) || (t.Status == TaskReviewing && len(t.Revisions) > 0 && !hasCheck(due, g.Key)) {
 			continue
 		}
 		if !slices.ContainsFunc(t.Claims, func(c Claim) bool { return c.Group == g.Key }) {

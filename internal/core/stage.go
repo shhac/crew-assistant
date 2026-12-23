@@ -229,12 +229,9 @@ func (t Task) Counts(v Verdict, briefVersion int) bool {
 
 // nextChecker is the first checker still to judge the latest revision.
 func (t Task) nextChecker(briefVersion int) (Role, bool) {
-	n := len(t.Revisions)
-	if n == 0 {
-		return Role{}, false
-	}
-	for _, r := range t.AcceptanceCheckers(briefVersion) {
-		if !t.Judged(r.Name, t.Revisions[n-1].N, briefVersion) {
+	due := t.DueChecks(briefVersion)
+	for _, r := range t.Checkers() {
+		if hasCheck(due, t.CheckerGroup(r.Name)) {
 			return r, true
 		}
 	}
