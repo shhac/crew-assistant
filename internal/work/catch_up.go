@@ -12,7 +12,7 @@ import (
 // implementer works on top of it: cleanly if it can be, otherwise with the
 // conflicts left for it to resolve. It says what happened, for the prompt.
 func (lp *Loop) takeInLanded(ctx context.Context, t core.Task, m medium) (core.Task, string, *core.DraftCatchUp, error) {
-	c, l, err := lag(ctx, m, t)
+	c, l, err := lagBeforeWriting(ctx, m, t)
 	if err != nil || l == nil {
 		return t, "", nil, err
 	}

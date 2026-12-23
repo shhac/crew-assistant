@@ -119,6 +119,14 @@ func (m gitMedium) behind(ctx context.Context, t core.Task) (*line, error) {
 	return m.behindFor(ctx, t, false)
 }
 
+// behindBeforeWriting takes in a target that would merge cleanly too when
+// the implementer has direction it hasn't yet had: the owner may be asking
+// for something that is only on the target, and the clone has no remote to
+// fetch it from.
+func (m gitMedium) behindBeforeWriting(ctx context.Context, t core.Task) (*line, error) {
+	return m.behindFor(ctx, t, t.DirectionPending > 0)
+}
+
 // behindFor is what the task must take in before it goes on. A pull request
 // takes in its target's new commits only when they conflict with it, or
 // when GitHub itself requires it (required): its checks run on the merge

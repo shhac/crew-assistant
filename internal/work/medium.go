@@ -115,6 +115,25 @@ func lag(ctx context.Context, m medium, t core.Task) (catcher, *line, error) {
 	return c, l, err
 }
 
+// writingCatcher is a medium that lets some lag stand until landing, but not
+// always under an implementer about to write.
+type writingCatcher interface {
+	// behindBeforeWriting reports what the task takes in before its
+	// implementer writes, or nil.
+	behindBeforeWriting(ctx context.Context, t core.Task) (*line, error)
+}
+
+// lagBeforeWriting is lag for a task whose implementer is about to write.
+func lagBeforeWriting(ctx context.Context, m medium, t core.Task) (catcher, *line, error) {
+	c, catches := m.(catcher)
+	w, ok := m.(writingCatcher)
+	if !ok || !catches {
+		return lag(ctx, m, t)
+	}
+	l, err := w.behindBeforeWriting(ctx, t)
+	return c, l, err
+}
+
 // line is work a task must include before it lands: the target branch's tip
 // for a push or pull request, the project's last landing for new branches, or
 // commits someone else pushed to a pull request's branch.

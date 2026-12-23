@@ -661,3 +661,33 @@ func TestAPullRequestOpenedMergeableIsLookedAtAgainOnceChecksHadTheirTime(t *tes
 		t.Fatalf("nothing looks at the pull request again once its checks have had time to start: %+v", snap.Wakes)
 	}
 }
+
+// The owner's direction may ask for what is only on main, and the team's
+// clone has no remote to fetch it from, so main is taken in for that turn
+// even though the pull request would merge cleanly.
+func TestAPullRequestTakesInMainWhenTheOwnerSendsItBack(t *testing.T) {
+	t.Parallel()
+	s := newPRScenario(t, 6, opensUnasked, mergeBy(core.ApproveBefore))
+	opened := s.current(t)
+	other := t.TempDir()
+	ownerGit(t, other, "clone", "-q", "--branch", "main", s.remote, ".")
+	os.WriteFile(filepath.Join(other, "elsewhere.go"), []byte("package main\n"), 0600)
+	ownerGit(t, other, "add", "-A")
+	ownerGit(t, other, "commit", "-q", "-m", "someone else's change on main")
+	ownerGit(t, other, "push", "-q", "origin", "main")
+	moved := ownerGit(t, other, "rev-parse", "HEAD")
+
+	s.readyPR(t)
+	d := openDecision(t, s.a, s.current(t))
+	if _, err := s.a.Core.AnswerDecision(s.ctx, d.ID, "Not yet. Merge main in and cover elsewhere.go too.", core.FromOwner); err != nil {
+		t.Fatal(err)
+	}
+	task := s.current(t)
+	latest := task.Revisions[len(task.Revisions)-1]
+	if latest.N == opened.Revisions[len(opened.Revisions)-1].N {
+		t.Fatalf("the owner's direction made no new draft: %s %s", task.Status, task.Detail)
+	}
+	if task.Base != moved || !isAncestor(t, s.remote, moved, latest.Ref) {
+		t.Fatalf("the implementer wrote without main as it stands: base %s, want %s", task.Base, moved)
+	}
+}

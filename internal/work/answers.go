@@ -241,7 +241,8 @@ func (lp *Loop) applyAnswer(ctx context.Context, t core.Task, d core.Decision) e
 		t.Acceptance, t.MergeValidation = nil, nil
 		// The owner stepped in: landings the PM approved count afresh.
 		t.LandingFailures = nil
-		if d.Kind == core.DecisionQuestion || (!chose(choiceAnotherRound) && !chose(choiceChanges)) {
+		directed := d.Kind == core.DecisionQuestion || (!chose(choiceAnotherRound) && !chose(choiceChanges))
+		if directed {
 			t.AddDirection(&d, answer)
 		}
 		// A role's question goes back to whoever asked it, in the same round,
@@ -267,6 +268,11 @@ func (lp *Loop) applyAnswer(ctx context.Context, t core.Task, d core.Decision) e
 			return fmt.Sprintf("Asking again for design input on %s", t.Objective), nil
 		}
 		t.NextRound()
+		if directed {
+			// The implementer has not had these words yet: its workspace
+			// takes in the target first, in case they ask for what is there.
+			t.DirectionPending++
+		}
 		status, detail, activity := core.TaskWriting, "Revising with your answer", fmt.Sprintf("Revising %s with your direction", t.Objective)
 		if len(t.Revisions) == 0 {
 			detail, activity = "Starting with your answer", fmt.Sprintf("Starting %s with your answer", t.Objective)
