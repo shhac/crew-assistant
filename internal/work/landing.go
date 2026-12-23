@@ -348,6 +348,9 @@ func (lp *Loop) settleDelivery(ctx context.Context, p core.Project, t core.Task)
 			}
 			return "", nil
 		}
+		if task.Status != core.TaskStopped {
+			return landedOn(task, p, r, target, ""), nil
+		}
 		landedOn(task, p, r, target, "It landed as you stopped it")
 		return fmt.Sprintf("%s had already landed when it was stopped", task.Objective), nil
 	})

@@ -409,3 +409,31 @@ func TestRecoveryDiagnosticsPruneRemovedAndClearedTasks(t *testing.T) {
 		}
 	}
 }
+
+func TestALandingFoundAfterARestartSaysItWasStoppedOnlyWhenItWas(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		t.Run(map[bool]string{false: "running", true: "stopped"}[stopped], func(t *testing.T) {
+			a, p, task, _ := interruptedBranch(t, false, "")
+			if stopped {
+				if _, err := a.StopTask(context.Background(), p.ID, task.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a = restart(t, a)
+			step(t, a)
+			got := taskByID(t, a, task.ID)
+			if got.Status != core.TaskDelivered {
+				t.Fatal("not recorded as landed", got.Status, got.Detail)
+			}
+			if says := strings.Contains(got.Detail, "stopped"); says != stopped {
+				t.Fatalf("stopped=%v but the task says %q", stopped, got.Detail)
+			}
+			snap, _ := a.Core.Snapshot(context.Background())
+			for _, e := range snap.Activity {
+				if e.TaskID == task.ID && strings.Contains(e.Summary, "when it was stopped") && !stopped {
+					t.Fatalf("activity calls a running task stopped: %q", e.Summary)
+				}
+			}
+		})
+	}
+}
